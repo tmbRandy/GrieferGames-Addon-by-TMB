@@ -435,6 +435,28 @@
                 "name": "In der Nähe",
                 "showMobs": {
                     "name": "Mobs zeigen"
+                },
+                "sorting": {
+                    "name": "Sortierung",
+                    "entries": {
+                        "default": "Standard",
+                        "alphabetical": "Alphabetisch",
+                        "distance": "Nach Entfernung"
+                    }
+                },
+                "showDistance": {
+                    "name": "Entfernung anzeigen"
+                },
+                "showFaces": {
+                    "name": "Gesichter anzeigen"
+                },
+                "nameColor": {
+                    "name": "Schriftfarbe der Spieler",
+                    "entries": {
+                        "default": "Standard",
+                        "prefix": "Prefix",
+                        "distance": "Nach Entfernung"
+                    }
                 }
             },
             "adventure": {

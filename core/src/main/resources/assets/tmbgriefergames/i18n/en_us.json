@@ -440,6 +440,28 @@
                 "name": "Nearby",
                 "showMobs": {
                     "name": "Show mobs"
+                },
+                "sorting": {
+                    "name": "Sorting",
+                    "entries": {
+                        "default": "Default",
+                        "alphabetical": "Alphabetical",
+                        "distance": "By distance"
+                    }
+                },
+                "showDistance": {
+                    "name": "Show distance"
+                },
+                "showFaces": {
+                    "name": "Show faces"
+                },
+                "nameColor": {
+                    "name": "Player name color",
+                    "entries": {
+                        "default": "Default",
+                        "prefix": "Prefix",
+                        "distance": "By distance"
+                    }
                 }
             },
             "adventure": {
