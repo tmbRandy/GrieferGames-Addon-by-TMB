@@ -1,16 +1,14 @@
 package tmb.randy.tmbgriefergames.core.widgets;
 
 import java.nio.charset.StandardCharsets;
-import java.text.DecimalFormat;
-import java.text.NumberFormat;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Locale;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.labymod.api.Laby;
 import net.labymod.api.client.component.Component;
-import net.labymod.api.client.component.serializer.plain.PlainTextComponentSerializer;
 import net.labymod.api.client.gui.hud.binding.category.HudWidgetCategory;
 import net.labymod.api.client.gui.hud.hudwidget.text.Formatting;
 import net.labymod.api.client.gui.hud.hudwidget.text.TextHudWidget;
@@ -20,8 +18,6 @@ import net.labymod.api.client.gui.hud.hudwidget.text.TextLine.State;
 import net.labymod.api.client.gui.icon.Icon;
 import net.labymod.api.client.gui.screen.widget.widgets.input.SwitchWidget.SwitchSetting;
 import net.labymod.api.client.resources.ResourceLocation;
-import net.labymod.api.client.scoreboard.Scoreboard;
-import net.labymod.api.client.scoreboard.ScoreboardTeam;
 import net.labymod.api.configuration.loader.property.ConfigProperty;
 import net.labymod.api.event.Phase;
 import net.labymod.api.event.Subscribe;
@@ -30,14 +26,14 @@ import net.labymod.api.event.client.lifecycle.GameTickEvent;
 import net.labymod.api.event.client.network.server.NetworkPayloadEvent;
 import net.labymod.api.event.client.network.server.NetworkPayloadEvent.Side;
 import net.labymod.api.event.client.network.server.ServerDisconnectEvent;
+import net.labymod.api.event.client.network.server.SubServerSwitchEvent;
 import net.labymod.api.event.client.render.overlay.IngameOverlayElementRenderEvent;
 import net.labymod.api.event.client.render.overlay.IngameOverlayElementRenderEvent.OverlayElementType;
-import net.labymod.api.event.client.scoreboard.ScoreboardTeamEntryAddEvent;
-import net.labymod.api.event.client.scoreboard.ScoreboardTeamEntryRemoveEvent;
-import net.labymod.api.event.client.scoreboard.ScoreboardTeamUpdateEvent;
 import net.labymod.api.util.Color;
 import tmb.randy.tmbgriefergames.core.Addon;
 import tmb.randy.tmbgriefergames.core.Const;
+import tmb.randy.tmbgriefergames.core.enums.SideboardField;
+import tmb.randy.tmbgriefergames.core.helper.Sideboard;
 import tmb.randy.tmbgriefergames.api.events.CbChangedEvent;
 import tmb.randy.tmbgriefergames.api.events.MoneyBalanceChangedEvent;
 import tmb.randy.tmbgriefergames.core.widgets.GameInfoWidget.GameInfoWidgetConfig;
@@ -45,35 +41,22 @@ import tmb.randy.tmbgriefergames.core.widgets.GameInfoWidget.GameInfoWidgetConfi
 public class GameInfoWidget extends TextHudWidget<GameInfoWidgetConfig> {
 
     private final Icon widgetIcon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/gameinfo.png"));
-    private final Icon serverIcon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/scoreboard/server.png"));
-    private final Icon playersIcon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/scoreboard/players.png"));
-    private final Icon moneyIcon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/scoreboard/money.png"));
-    private final Icon bankIcon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/scoreboard/bank.png"));
-    private final Icon hoursIcon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/scoreboard/hours.png"));
     private final Icon itemRemoverIcon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/scoreboard/itemremover.png"));
     private final Icon mobRemoverIcon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/scoreboard/mobremover.png"));
 
     private static final Pattern TIME_PATTERN = Pattern.compile("\\[MobRemover\\] Achtung! In (\\d+) Minute(n)? werden alle Tiere gel\\u00f6scht.");
     private static final Pattern REMOVED_PATTERN = Pattern.compile("\\[MobRemover\\] Es wurden .* Tiere entfernt.");
 
-    private TextLine moneyLine;
-    private TextLine bankLine;
-    private TextLine cbLine;
-    private TextLine playersLine;
-    private TextLine playtimeLine;
+    private final Map<SideboardField, TextLine> sideboardLines = new EnumMap<>(SideboardField.class);
     private TextLine itemRemoverLine;
     private TextLine mobRemoverLine;
-    private static String moneyValue = "";
-    private static String cbValue = "";
-    private static String playersValue = "";
-    private static String playtimeValue = "";
+    private static String lastMoney = null;
 
     private static Instant itemRemover = null;
     private static Instant mobRemover = null;
 
     private boolean waitingForCrystalMessage = false;
 
-    private static long bankAmount = -1;
     private static int crystals = -1;
 
     public GameInfoWidget(HudWidgetCategory category) {
@@ -85,13 +68,12 @@ public class GameInfoWidget extends TextHudWidget<GameInfoWidgetConfig> {
     public void load(GameInfoWidgetConfig config) {
         super.load(config);
 
-        config.showBank.addChangeListener(() -> bankLine.setState(config.getShowBank().get() ? State.VISIBLE : State.HIDDEN));
-
-        moneyLine = createLine(Component.icon(moneyIcon), 0, TextLine::new);
-        bankLine = createLine(Component.icon(bankIcon), 0, TextLine::new);
-        cbLine = createLine(Component.icon(serverIcon), 0, TextLine::new);
-        playersLine = createLine(Component.icon(playersIcon), 0, TextLine::new);
-        playtimeLine = createLine(Component.icon(hoursIcon), 0, TextLine::new);
+        sideboardLines.clear();
+        for (SideboardField field : SideboardField.values()) {
+            Icon icon = Icon.texture(ResourceLocation.create(Addon.getNamespace(), "textures/widgets/scoreboard/" + field.getIcon() + ".png"));
+            sideboardLines.put(field, createLine(Component.icon(icon), "-", TextLine::new));
+            config.isShown(field).addChangeListener(this::update);
+        }
         itemRemoverLine = createLine(Component.icon(itemRemoverIcon), 0, TextLine::new);
         mobRemoverLine = createLine(Component.icon(mobRemoverIcon), 0, TextLine::new);
         update();
@@ -103,44 +85,47 @@ public class GameInfoWidget extends TextHudWidget<GameInfoWidgetConfig> {
     }
 
     private void update() {
-        moneyLine.updateAndFlush(moneyValue);
-        bankLine.updateAndFlush(config.getShowBank().get() ? formatAsCurrency(bankAmount) : "?");
-        cbLine.updateAndFlush(cbValue);
-        playersLine.updateAndFlush(playersValue);
-        playtimeLine.updateAndFlush(playtimeValue);
-        itemRemoverLine.updateAndFlush(getTimeString(itemRemover));
-        mobRemoverLine.updateAndFlush(getTimeString(mobRemover));
+        for (Map.Entry<SideboardField, TextLine> entry : sideboardLines.entrySet()) {
+            SideboardField field = entry.getKey();
+            TextLine line = entry.getValue();
+            String value = Sideboard.get(field);
+
+            showIfPresent(line, value);
+            if (!config.isShown(field).get()) line.setState(State.DISABLED);
+        }
+
+        showIfPresent(itemRemoverLine, getTimeString(itemRemover));
+        showIfPresent(mobRemoverLine, getTimeString(mobRemover));
+    }
+
+    /** Lines without a value are only visible in the widget editor. */
+    private static void showIfPresent(TextLine line, String value) {
+        line.setState(value == null ? State.HIDDEN : State.VISIBLE);
+        line.updateAndFlush(value == null ? "-" : value);
     }
 
 
     @Subscribe
     public void tickEvent(GameTickEvent event) {
-        if(Addon.isGG())
-            update();
-    }
-
-    @Subscribe
-    public void scoreboardAddTeam(ScoreboardTeamEntryAddEvent event) {
-        if(Addon.isGG()) {
-            readScoreboard();
+        if(event.phase() == Phase.POST && Addon.isGG()) {
+            checkMoneyBalance();
             update();
         }
     }
 
-    @Subscribe
-    public void scoreboardRemoveTeam(ScoreboardTeamEntryRemoveEvent event) {
-        if(Addon.isGG()) {
-            readScoreboard();
-            update();
-        }
-    }
+    private void checkMoneyBalance() {
+        String money = Sideboard.get(SideboardField.MONEY);
+        if(money == null || money.equals(lastMoney)) return;
 
-    @Subscribe
-    public void scoreboardUpdateTeam(ScoreboardTeamUpdateEvent event) {
-        if(Addon.isGG()) {
-            readScoreboard();
-            update();
+        try {
+            double newBalance = moneyStringToDouble(money);
+            if(lastMoney != null)
+                Laby.fireEvent(new MoneyBalanceChangedEvent(moneyStringToDouble(lastMoney), newBalance));
+        } catch (NumberFormatException e) {
+            return;
         }
+
+        lastMoney = money;
     }
 
     @Subscribe
@@ -170,46 +155,21 @@ public class GameInfoWidget extends TextHudWidget<GameInfoWidgetConfig> {
     }
 
     @Subscribe
+    public void serverSwitchEvent(SubServerSwitchEvent event) {
+        // The balance differs between servers, so do not compare it across a switch
+        lastMoney = null;
+    }
+
+    @Subscribe
     public void serverDisconnectEvent(ServerDisconnectEvent event) {
         crystals = -1;
-        bankAmount = -1;
+        lastMoney = null;
         waitingForCrystalMessage = false;
     }
 
     @Subscribe
     public void cbChangedEvent(CbChangedEvent event) {
 
-    }
-
-    private void readScoreboard() {
-        Scoreboard scoreboard = Laby.labyAPI().minecraft().getScoreboard();
-
-        if (scoreboard == null) {
-            return;
-        }
-
-        for (ScoreboardTeam team : scoreboard.getTeams()) {
-            if (team.getTeamName().equals("money_value")) {
-                String newValue = PlainTextComponentSerializer.plainText().serialize(team.getPrefix());
-
-                try {
-                    double newBalance = moneyStringToDouble(newValue);
-                    double oldBalance = moneyStringToDouble(moneyValue);
-                    if (newBalance != oldBalance)
-                        Laby.fireEvent(new MoneyBalanceChangedEvent(oldBalance, newBalance));
-                } catch (Exception e) {
-                    //Do nothing to avoid performance issues
-                }
-
-                moneyValue = newValue;
-            } else if (team.getTeamName().equals("online_value")) {
-                playersValue = PlainTextComponentSerializer.plainText().serialize(team.getPrefix());
-            } else if (team.getTeamName().equals("playtime_value")) {
-                playtimeValue = PlainTextComponentSerializer.plainText().serialize(team.getPrefix());
-            } else if (team.getTeamName().equals("server_value")) {
-                cbValue = PlainTextComponentSerializer.plainText().serialize(team.getPrefix());
-            }
-        }
     }
 
     @Subscribe
@@ -223,24 +183,10 @@ public class GameInfoWidget extends TextHudWidget<GameInfoWidgetConfig> {
 
             if (payloadString.contains("countdown_create")) {
                 int itemRemoverSec = extractItemRemoverValue(payloadString);
-                itemRemover = Instant.now().plus(Duration.ofSeconds(itemRemoverSec));
-            } else if (payloadString.contains("bank")) {
-                bankAmount = extractBankValue(payloadString);
+                // Servers without an item remover, e.g. the lobby, send 0
+                itemRemover = itemRemoverSec > 0 ? Instant.now().plus(Duration.ofSeconds(itemRemoverSec)) : null;
             }
         }
-    }
-
-    public static String formatAsCurrency(long value) {
-        if (value < 0) {
-            return "?";
-        }
-
-        NumberFormat currencyFormatter = NumberFormat.getNumberInstance(Locale.GERMAN);
-
-        DecimalFormat decimalFormat = (DecimalFormat) currencyFormatter;
-        decimalFormat.applyPattern("#,##0.00");
-
-        return decimalFormat.format(value) + "$";
     }
 
     @Override
@@ -257,22 +203,6 @@ public class GameInfoWidget extends TextHudWidget<GameInfoWidgetConfig> {
         if (matcher.find()) {
             String untilValueStr = matcher.group(1);
             return Integer.parseInt(untilValueStr);
-        }
-
-        return -1;
-    }
-
-    private long extractBankValue(String input) {
-        String sanitizedInput = input.replaceAll("[^\\x20-\\x7E]", "");
-
-        String pattern = "amount\":\"(\\d+)\"";
-
-        Pattern regex = Pattern.compile(pattern);
-        Matcher matcher = regex.matcher(sanitizedInput);
-
-        if (matcher.find()) {
-            String amountValueStr = matcher.group(1);
-            return Integer.parseInt(amountValueStr);
         }
 
         return -1;
@@ -296,14 +226,11 @@ public class GameInfoWidget extends TextHudWidget<GameInfoWidgetConfig> {
         }
     }
 
-    public static String getTimeString(Instant remover) {
+    /** The remaining time or null if it is unknown. */
+    private static String getTimeString(Instant remover) {
+        if (remover == null) return null;
 
-        long remainingMs =
-            remover == null ? -1000000L : Duration.between(Instant.now(), remover).toMillis();
-
-        if (remainingMs == -1000000L) {
-            return "?";
-        }
+        long remainingMs = Duration.between(Instant.now(), remover).toMillis();
         if (remainingMs <= 0) {
             return "0:00";
         }
@@ -324,9 +251,69 @@ public class GameInfoWidget extends TextHudWidget<GameInfoWidgetConfig> {
     public static class GameInfoWidgetConfig extends TextHudWidgetConfig {
 
         @SwitchSetting
+        private final ConfigProperty<Boolean> showMoney = new ConfigProperty<>(true);
+
+        @SwitchSetting
         private final ConfigProperty<Boolean> showBank = new ConfigProperty<>(true);
 
-        public ConfigProperty<Boolean> getShowBank() {return showBank;}
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showServer = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showOnline = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showPlaytime = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showCrystals = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showOrbs = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showPrestigeTokens = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showSwapTokens = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showAdventurerCoins = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showBlockOfTheDay = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showPlot = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showNearestPlayer = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showName = new ConfigProperty<>(true);
+
+        @SwitchSetting
+        private final ConfigProperty<Boolean> showReply = new ConfigProperty<>(true);
+
+        public ConfigProperty<Boolean> isShown(SideboardField field) {
+            return switch (field) {
+                case MONEY -> showMoney;
+                case BANK -> showBank;
+                case SERVER -> showServer;
+                case ONLINE -> showOnline;
+                case PLAYTIME -> showPlaytime;
+                case CRYSTALS -> showCrystals;
+                case ORBS -> showOrbs;
+                case PRESTIGE_TOKENS -> showPrestigeTokens;
+                case SWAP_TOKENS -> showSwapTokens;
+                case ADVENTURER_COINS -> showAdventurerCoins;
+                case BLOCK_OF_THE_DAY -> showBlockOfTheDay;
+                case PLOT -> showPlot;
+                case NEAREST_PLAYER -> showNearestPlayer;
+                case NAME -> showName;
+                case REPLY -> showReply;
+            };
+        }
     }
 
     public double moneyStringToDouble(String input) {

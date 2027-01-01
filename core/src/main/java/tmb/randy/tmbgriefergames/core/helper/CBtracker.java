@@ -1,36 +1,24 @@
 package tmb.randy.tmbgriefergames.core.helper;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import javax.inject.Singleton;
 import net.labymod.api.Laby;
-import net.labymod.api.client.component.serializer.plain.PlainTextComponentSerializer;
-import net.labymod.api.client.scoreboard.DisplaySlot;
-import net.labymod.api.client.scoreboard.Scoreboard;
-import net.labymod.api.client.scoreboard.ScoreboardObjective;
-import net.labymod.api.client.scoreboard.ScoreboardScore;
-import net.labymod.api.client.scoreboard.ScoreboardTeam;
+import net.labymod.api.event.Phase;
 import net.labymod.api.event.Subscribe;
-import net.labymod.api.event.client.scoreboard.ScoreboardTeamUpdateEvent;
+import net.labymod.api.event.client.lifecycle.GameTickEvent;
 import tmb.randy.tmbgriefergames.api.enums.CBs;
 import tmb.randy.tmbgriefergames.api.events.CbChangedEvent;
 import tmb.randy.tmbgriefergames.core.Addon;
+import tmb.randy.tmbgriefergames.core.enums.SideboardField;
 
 @Singleton
 public class CBtracker {
     private static CBs currentCB = CBs.NONE;
 
     @Subscribe
-    public void worldEnterEvent(ScoreboardTeamUpdateEvent event) {
-        if(!Addon.isGG()) return;
-        Scoreboard scoreboard = Laby.labyAPI().minecraft().getScoreboard();
-        if(scoreboard == null) return;
+    public void tickEvent(GameTickEvent event) {
+        if(event.phase() != Phase.POST || !Addon.isGG()) return;
 
-        ScoreboardObjective sidebar = scoreboard.getObjective(DisplaySlot.SIDEBAR);
-        if(sidebar == null) return;
-
-        CBs newCB = findCB(scoreboard, sidebar);
+        CBs newCB = findCB(Sideboard.get(SideboardField.SERVER));
 
         if(newCB != currentCB) {
             currentCB = newCB;
@@ -39,31 +27,14 @@ public class CBtracker {
         }
     }
 
-    private static CBs findCB(Scoreboard scoreboard, ScoreboardObjective sidebar) {
-        List<ScoreboardScore> scores = new ArrayList<>(scoreboard.getScores(sidebar));
-        scores.sort(Comparator.comparingInt(ScoreboardScore::getValue).reversed()
-            .thenComparing(ScoreboardScore::getName));
+    private static CBs findCB(String server) {
+        if(server == null) return CBs.NONE;
 
-        for (ScoreboardScore score : scores) {
-            String cleaned = renderLine(scoreboard, score).replaceAll("§.", "").trim().toUpperCase();
-            if(cleaned.isEmpty()) continue;
-
-            try {
-                return CBs.valueOf(cleaned);
-            } catch (IllegalArgumentException ignored) {
-            }
+        try {
+            return CBs.valueOf(server.toUpperCase());
+        } catch (IllegalArgumentException ignored) {
+            return CBs.NONE;
         }
-
-        return CBs.NONE;
-    }
-
-    private static String renderLine(Scoreboard scoreboard, ScoreboardScore score) {
-        ScoreboardTeam team = scoreboard.teamByEntry(score.getName());
-        if(team == null) return score.getName();
-
-        return PlainTextComponentSerializer.plainText().serialize(team.getPrefix())
-            + score.getName()
-            + PlainTextComponentSerializer.plainText().serialize(team.getSuffix());
     }
 
     public static CBs getCurrentCB() {return currentCB;}

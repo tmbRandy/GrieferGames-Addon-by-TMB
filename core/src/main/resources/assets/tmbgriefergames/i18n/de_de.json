@@ -427,8 +427,50 @@
             },
             "gameinfo": {
                 "name": "GG Scoreboard",
-                "showBank": {
+                "showMoney": {
                     "name": "Kontostand anzeigen"
+                },
+                "showBank": {
+                    "name": "Bankguthaben anzeigen"
+                },
+                "showServer": {
+                    "name": "Server anzeigen"
+                },
+                "showOnline": {
+                    "name": "Spielerzahl anzeigen"
+                },
+                "showPlaytime": {
+                    "name": "Spielzeit anzeigen"
+                },
+                "showCrystals": {
+                    "name": "Kristalle anzeigen"
+                },
+                "showOrbs": {
+                    "name": "Orbs anzeigen"
+                },
+                "showPrestigeTokens": {
+                    "name": "Prestige Tokens anzeigen"
+                },
+                "showSwapTokens": {
+                    "name": "Swap Tokens anzeigen"
+                },
+                "showAdventurerCoins": {
+                    "name": "Adventurer Coins anzeigen"
+                },
+                "showBlockOfTheDay": {
+                    "name": "Block des Tages anzeigen"
+                },
+                "showPlot": {
+                    "name": "Grundstück anzeigen"
+                },
+                "showNearestPlayer": {
+                    "name": "Nächsten Spieler anzeigen"
+                },
+                "showName": {
+                    "name": "Namen anzeigen"
+                },
+                "showReply": {
+                    "name": "Reply anzeigen"
                 }
             },
             "nearby": {

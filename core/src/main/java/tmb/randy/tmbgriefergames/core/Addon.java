@@ -51,6 +51,7 @@ import tmb.randy.tmbgriefergames.core.helper.CBtracker;
 import tmb.randy.tmbgriefergames.core.helper.Commander;
 import tmb.randy.tmbgriefergames.core.helper.HopperTracker;
 import tmb.randy.tmbgriefergames.core.helper.ItemClearTimerListener;
+import tmb.randy.tmbgriefergames.core.helper.Sideboard;
 import tmb.randy.tmbgriefergames.core.widgets.ActiveFunctionsWidget;
 import tmb.randy.tmbgriefergames.core.widgets.AdventureWidget;
 import tmb.randy.tmbgriefergames.core.widgets.GameInfoWidget;
@@ -91,6 +92,7 @@ public class Addon extends LabyAddon<Configuration> {
 
         registerListener(new Listener());
     registerListener(connection);
+    registerListener(new Sideboard());
     registerListener(new CBtracker());
     registerListener(new HopperTracker());
     registerListener(new ItemClearTimerListener());

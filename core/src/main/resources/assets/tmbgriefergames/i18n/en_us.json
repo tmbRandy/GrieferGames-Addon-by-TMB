@@ -432,8 +432,50 @@
             },
             "gameinfo": {
                 "name": "GG scoreboard",
+                "showMoney": {
+                    "name": "Show balance"
+                },
                 "showBank": {
                     "name": "Show bank balance"
+                },
+                "showServer": {
+                    "name": "Show server"
+                },
+                "showOnline": {
+                    "name": "Show player count"
+                },
+                "showPlaytime": {
+                    "name": "Show playtime"
+                },
+                "showCrystals": {
+                    "name": "Show crystals"
+                },
+                "showOrbs": {
+                    "name": "Show orbs"
+                },
+                "showPrestigeTokens": {
+                    "name": "Show prestige tokens"
+                },
+                "showSwapTokens": {
+                    "name": "Show swap tokens"
+                },
+                "showAdventurerCoins": {
+                    "name": "Show adventurer coins"
+                },
+                "showBlockOfTheDay": {
+                    "name": "Show block of the day"
+                },
+                "showPlot": {
+                    "name": "Show plot"
+                },
+                "showNearestPlayer": {
+                    "name": "Show nearest player"
+                },
+                "showName": {
+                    "name": "Show name"
+                },
+                "showReply": {
+                    "name": "Show reply"
                 }
             },
             "nearby": {
