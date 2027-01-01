@@ -16,6 +16,7 @@ import tmb.randy.tmbgriefergames.core.Addon;
 import tmb.randy.tmbgriefergames.core.IConnect;
 import tmb.randy.tmbgriefergames.api.enums.FunctionState;
 import tmb.randy.tmbgriefergames.core.enums.Functions;
+import tmb.randy.tmbgriefergames.core.functions.chat.optimized.VisibleChatLines;
 import tmb.randy.tmbgriefergames.api.events.MoneyBalanceChangedEvent;
 import tmb.randy.tmbgriefergames.api.events.ToggleFunctionEvent;
 import tmb.randy.tmbgriefergames.v1_12_2.click.ClickManager;
@@ -117,6 +118,11 @@ public class VersionedConnect implements IConnect {
         }
         if(Addon.getFunction(Functions.HOPPERCONNECTIONS.name()) instanceof HopperConnections hopperConnections)
             hopperConnections.onGuiOpenEvent();
+    }
+
+    @Override
+    public int countVisibleChatLines() {
+        return ((VisibleChatLines) Minecraft.getMinecraft().ingameGUI.getChatGUI()).tmbgriefergames$countVisibleLines();
     }
 
     public void changeSlot(int slot) { Helper.getPlayer().inventory.currentItem = slot;}

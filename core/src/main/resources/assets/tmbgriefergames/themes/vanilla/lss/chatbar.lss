@@ -1,0 +1,75 @@
+.chat-bar {
+  left: var(--chat-bar-left);
+  top: var(--chat-bar-top);
+  width: fit-content;
+  height: fit-content;
+  space-between-entries: 1;
+
+  .chat-bar-row {
+    width: fit-content;
+    height: 20;
+    space-between-entries: 1;
+  }
+
+  .chat-head {
+    width: 20;
+    height: 20;
+
+    .face {
+      left: 1;
+      top: 3;
+      width: 16;
+      height: 16;
+      border-radius: 3;
+    }
+
+    &:hover .face {
+      opacity: 0.8;
+    }
+
+    .badge {
+      right: 0;
+      top: 0;
+      width: 9;
+      height: 9;
+      border-radius: 4.5;
+      background-color: rgb(220, 30, 30);
+
+      .badge-count {
+        left: 50%;
+        top: 50%;
+        width: fit-content;
+        height: fit-content;
+        alignment-x: center;
+        alignment-y: center;
+        font-size: 0.6;
+        text-color: white;
+        shadow: false;
+      }
+    }
+
+    .badge.wide {
+      width: 12;
+    }
+  }
+
+  .chat-head.opened {
+    background-color: rgba(255, 255, 255, 0.25);
+    border-radius: 4;
+  }
+}
+
+.chat-bar.tabs .chat-head {
+  background-color: rgba(18, 20, 26, 0.7);
+  border-radius: 0 0 4 4;
+
+  .face {
+    left: 2;
+    top: 2;
+  }
+}
+
+.chat-bar.tabs .chat-head.opened {
+  background-color: rgba(70, 76, 92, 0.97);
+  border-radius: 0 0 4 4;
+}

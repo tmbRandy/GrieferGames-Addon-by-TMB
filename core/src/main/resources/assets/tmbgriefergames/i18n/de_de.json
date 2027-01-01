@@ -166,8 +166,14 @@
                     "name": "Streamer Nachrichten entfernen",
                     "description": "Entfernt die Chat Benachrichtigungen, wenn Streamer live gehen."
                 },
-                "msgTabMode": {
-                    "name": "/msg in Tabs"
+                "chatMode": {
+                    "name": "Chat",
+                    "description": "Legt fest, wo private Nachrichten erscheinen: im normalen Chat, in einem Tab pro Spieler oder in eigenen Fenstern, die du über die Köpfe am Chat öffnest.",
+                    "entries": {
+                        "standard": "Standard",
+                        "tabs": "Tabs",
+                        "optimized": "Optimiert"
+                    }
                 },
                 "muteCaseOpening": {
                     "name": "Hauptgewinne im Case Opening verbergen"
@@ -567,6 +573,30 @@
         },
         "autoLoot": {
             "skullAvailable": "Du hast wieder /kopf frei!"
+        },
+        "optimizedChat": {
+            "placeholder": "Nachricht schreiben...",
+            "sending": "Wird gesendet...",
+            "sendingParts": "Wird gesendet: %s/%s",
+            "failed": "Nicht zugestellt",
+            "paymentIn": "Hat dir $%s gegeben",
+            "paymentOut": "Du hast $%s gegeben",
+            "tpaIn": "Möchte sich zu dir teleportieren",
+            "tpaHereIn": "Möchte, dass du dich teleportierst",
+            "tpaOut": "Teleport-Anfrage gesendet",
+            "tpaAnswer": "Hat deine Teleport-Anfrage %s",
+            "accept": "Annehmen",
+            "deny": "Ablehnen",
+            "closeChat": "Chat schließen und Verlauf löschen",
+            "closeWindow": "Fenster schließen",
+            "menu": {
+                "delete": "Chat löschen",
+                "ignore": "Spieler ignorieren",
+                "tpa": "TPA senden",
+                "tpaHere": "TPA-Here senden",
+                "startKick": "Startkick",
+                "startJail": "Startjail"
+            }
         },
         "plotWheel": {
             "addPlot": "Plot hinzufügen",

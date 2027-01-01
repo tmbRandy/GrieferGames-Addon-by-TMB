@@ -19,6 +19,7 @@ import net.labymod.api.models.addon.annotation.AddonMain;
 import net.labymod.api.util.I18n;
 import net.labymod.api.util.logging.Logging;
 import org.jetbrains.annotations.NotNull;
+import tmb.randy.tmbgriefergames.core.activities.chat.ChatBarOverlay;
 import tmb.randy.tmbgriefergames.core.activities.plotwheel.PlotWheelActivity;
 import tmb.randy.tmbgriefergames.core.activities.plotwheel.PlotWheelPlot;
 import tmb.randy.tmbgriefergames.core.commands.AutocraftV2Command;
@@ -46,6 +47,7 @@ import tmb.randy.tmbgriefergames.core.functions.chat.CooldownNotifier;
 import tmb.randy.tmbgriefergames.core.functions.chat.MsgTabs;
 import tmb.randy.tmbgriefergames.core.functions.chat.PaymentValidator;
 import tmb.randy.tmbgriefergames.core.functions.chat.TypeCorrection;
+import tmb.randy.tmbgriefergames.core.functions.chat.optimized.OptimizedChat;
 import tmb.randy.tmbgriefergames.core.generated.DefaultReferenceStorage;
 import tmb.randy.tmbgriefergames.core.helper.CBtracker;
 import tmb.randy.tmbgriefergames.core.helper.Commander;
@@ -66,6 +68,7 @@ public class Addon extends LabyAddon<Configuration> {
   private static Addon INSTANCE;
   private IConnect connection;
 
+    private final OptimizedChat optimizedChat = new OptimizedChat();
     private final List<Function> functionList = new ArrayList<>(Arrays.asList(
       new PlayerTracer(),
       new PlotSwitch(),
@@ -74,6 +77,7 @@ public class Addon extends LabyAddon<Configuration> {
       new MsgTabs(),
       new PaymentValidator(),
       new TypeCorrection(),
+      optimizedChat,
       new ItemSaver(),
       new AccountUnity(),
       new TooltipExtension()
@@ -115,6 +119,8 @@ public class Addon extends LabyAddon<Configuration> {
       labyAPI().hudWidgetRegistry().register(new NearbyWidget(category));
         labyAPI().hudWidgetRegistry().register(new AdventureWidget(category));
         labyAPI().hudWidgetRegistry().register(new ActiveFunctionsWidget(category));
+
+        labyAPI().ingameOverlay().registerActivity(new ChatBarOverlay(optimizedChat));
 
         TmbGGAddonAPI.setProvider(new ITmbGGAddonAPI() {
             @Override

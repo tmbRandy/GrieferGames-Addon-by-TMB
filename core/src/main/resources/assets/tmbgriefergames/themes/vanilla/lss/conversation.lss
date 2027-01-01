@@ -1,0 +1,157 @@
+.window {
+  left: var(--window-left);
+  top: var(--window-top);
+  width: var(--window-width);
+  height: var(--window-height);
+  orientation: vertical;
+  background-color: rgba(18, 20, 26, 0.97);
+  border-radius: 6;
+
+  .header {
+    width: 100%;
+    height: 16;
+    padding: 5;
+    orientation: horizontal;
+    space-between-entries: 5;
+    background-color: rgba(255, 255, 255, 0.07);
+    border-radius: 6 6 0 0;
+
+    .header-face {
+      width: 16;
+      height: 16;
+      border-radius: 3;
+    }
+
+    .header-name {
+      width: 100%;
+      height: fit-content;
+      alignment-y: center;
+      max-lines: 1;
+      overflow-strategy: clip;
+    }
+
+    .header-button {
+      width: 16;
+      height: 16;
+      margin: 0;
+      padding: 0;
+
+      Icon {
+        width: 8;
+        height: 8;
+        alignment-x: center;
+        alignment-y: center;
+      }
+    }
+  }
+
+  .scroll {
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding: 6 4 6 6;
+    auto-scroll: true;
+    scrollbar-auto-hide: true;
+    move-dirt-background: false;
+
+    .entries {
+      width: 100%;
+      height: fit-content;
+      space-between-entries: 4;
+
+      .entry {
+        width: 100%;
+        height: fit-content;
+
+        .bubble {
+          top: 0;
+          width: fit-content;
+          max-width: 78%;
+          height: fit-content;
+          padding: 4 6 3 6;
+          space-between-entries: 2;
+          border-radius: 6;
+
+          .text {
+            width: fit-content;
+            max-width: 100%;
+            height: fit-content;
+          }
+
+          .meta {
+            width: fit-content;
+            height: fit-content;
+            font-size: 0.6;
+            text-color: rgba(255, 255, 255, 0.6);
+          }
+
+          .request-buttons {
+            width: fit-content;
+            height: 14;
+            space-between-entries: 3;
+
+            Button {
+              width: fit-content;
+              height: 14;
+              padding: 0 5 0 5;
+            }
+          }
+        }
+      }
+
+      .entry.other .bubble {
+        left: 0;
+        background-color: rgb(52, 56, 66);
+      }
+
+      .entry.self .bubble {
+        right: 0;
+        background-color: rgb(20, 98, 190);
+      }
+
+      .entry.payment .bubble {
+        background-color: rgb(24, 116, 62);
+      }
+
+      .entry.teleport .bubble {
+        background-color: rgb(104, 62, 148);
+      }
+
+      .entry.failed .bubble {
+        background-color: rgb(140, 40, 40);
+      }
+    }
+  }
+
+  .footer {
+    width: 100%;
+    height: var(--input-height);
+    min-height: 20;
+    padding: 6;
+    orientation: horizontal;
+    space-between-entries: 4;
+
+    .input {
+      padding-top: 5;
+      padding-bottom: 5;
+      submit-button: false;
+      border-radius: 4;
+    }
+
+    .send-button {
+      width: 20;
+      height: 20;
+      margin: 0;
+      padding: 0;
+      alignment-y: bottom;
+
+      Icon {
+        width: 16;
+        height: 16;
+        alignment-x: center;
+        alignment-y: center;
+      }
+    }
+  }
+}

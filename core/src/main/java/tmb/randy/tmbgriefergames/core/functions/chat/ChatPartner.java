@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
 public record ChatPartner(String name, String display) {
 
     // The suffix is optional and can be any text or symbol, e.g. "$$$" or "✪"
-    private static final String PLAYER = "(?<display>[^┃\\[\\]]+ ┃ (?<name>[^\\s\\]]+)(?: [^┃»\\]]+?)??)";
+    // A leading "⚐" marks the status text of a player, which anyone can choose freely
+    public static final String PLAYER = "(?<display>[^┃⚐\\[\\]]+ ┃ (?<name>[^\\s\\]]+)(?: [^┃»\\]]+?)??)";
 
     private static final List<Pattern> MESSAGES = List.of(
         Pattern.compile("^\\[" + PLAYER + " -> mir]"),

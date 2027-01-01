@@ -12,6 +12,7 @@ import net.labymod.api.event.client.chat.ChatMessageSendEvent;
 import net.labymod.api.event.client.chat.ChatReceiveEvent;
 import tmb.randy.tmbgriefergames.core.Addon;
 import tmb.randy.tmbgriefergames.api.enums.CBs;
+import tmb.randy.tmbgriefergames.core.enums.ChatMode;
 import tmb.randy.tmbgriefergames.core.enums.Functions;
 import tmb.randy.tmbgriefergames.api.events.CbChangedEvent;
 import tmb.randy.tmbgriefergames.core.functions.Function;
@@ -52,7 +53,7 @@ public class MsgTabs extends Function {
 
     @Override
     public void chatReceiveEvent(ChatReceiveEvent event) {
-        if(!Addon.settings().getChatConfig().getMsgTabMode().get()) return;
+        if(!isActive()) return;
 
         String message = event.chatMessage().getPlainText();
         ChatPartner partner = ChatPartner.fromPrivateMessage(message);
@@ -81,7 +82,7 @@ public class MsgTabs extends Function {
 
     @Override
     public void chatMessageSendEvent(ChatMessageSendEvent event) {
-        if(!Addon.settings().getChatConfig().getMsgTabMode().get() || event.getMessage() == null || event.getMessage().startsWith("/msg") || event.getMessage().startsWith("7msg") || event.getMessage().startsWith("(msg"))
+        if(!isActive() || event.getMessage() == null || event.getMessage().startsWith("/msg") || event.getMessage().startsWith("7msg") || event.getMessage().startsWith("(msg"))
             return;
 
         ChatWindow mainWindow = getChatWindow();
@@ -117,11 +118,15 @@ public class MsgTabs extends Function {
 
     @Override
     public void cbChangedEvent(CbChangedEvent event) {
-        //Clear all /msg tabs on first start as they are empty
-        if(Addon.isGG() && !clearedMsgTabs && event.CB() == CBs.PORTAL && Addon.settings().getChatConfig().getMsgTabMode().get()) {
+        //Clear all /msg tabs on first start as they are empty, also if another chat mode is used now
+        if(Addon.isGG() && !clearedMsgTabs && event.CB() == CBs.PORTAL) {
             clearedMsgTabs = true;
             clearAllMsgTabs();
         }
+    }
+
+    private static boolean isActive() {
+        return Addon.settings().getChatConfig().getChatMode().get() == ChatMode.TABS;
     }
 
     private ChatTab createTabForPartner(ChatPartner partner) {
@@ -187,11 +192,9 @@ public class MsgTabs extends Function {
 
 
     private ChatWindow getChatWindow() {
-        if(Addon.settings().getChatConfig().getMsgTabMode().get()) {
-            for (ChatWindow window : Laby.references().advancedChatController().getWindows()) {
-                if (window.isMainWindow()) {
-                    return window;
-                }
+        for (ChatWindow window : Laby.references().advancedChatController().getWindows()) {
+            if (window.isMainWindow()) {
+                return window;
             }
         }
         return null;

@@ -102,7 +102,7 @@ public class TypeCorrection extends Function {
       return;
 
     String message = event.getMessage();
-    if(message == null) return;
+    if(message == null || Commander.isSendingExact()) return;
 
     // Type correction
     if(Addon.settings().getChatConfig().getTypeCorrection().get()) {

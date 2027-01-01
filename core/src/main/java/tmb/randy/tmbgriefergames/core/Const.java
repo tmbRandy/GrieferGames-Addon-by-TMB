@@ -119,6 +119,14 @@ public final class Const {
         public static final String WARP                            = "/warp ";
         public static final String PORTAL                          = "/portal";
         public static final String TPACCEPT                        = "/tpaccept";
+        public static final String TPDENY                          = "/tpdeny";
+        public static final String MSG                             = "/msg ";
+        public static final String PAY                             = "/pay ";
+        public static final String IGNORE                          = "/ignore ";
+        public static final String TPA                             = "/tpa ";
+        public static final String TPAHERE                         = "/tpahere ";
+        public static final String STARTKICK                       = "/startkick ";
+        public static final String STARTJAIL                       = "/startjail ";
         public static final String JA                              = "/ja";
         public static final String GRIEFERBOOST                    = "/grieferboost";
         public static final String FREEKISTE                       = "/freekiste";

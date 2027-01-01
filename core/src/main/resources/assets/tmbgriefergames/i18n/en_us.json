@@ -173,8 +173,14 @@
                     "name": "Remove streamer messages",
                     "description": "removes the messages that appear, when a streamer goes live."
                 },
-                "msgTabMode": {
-                    "name": "/msg in tabs"
+                "chatMode": {
+                    "name": "Chat",
+                    "description": "Where private messages appear: in the normal chat, in a tab for each player or in separate windows, which you open with the heads above the chat.",
+                    "entries": {
+                        "standard": "Standard",
+                        "tabs": "Tabs",
+                        "optimized": "Optimized"
+                    }
                 },
                 "muteCaseOpening": {
                     "name": "Hide Case Opening messages"
@@ -572,6 +578,30 @@
         },
         "autoLoot": {
             "skullAvailable": "/kopf is available!"
+        },
+        "optimizedChat": {
+            "placeholder": "Write a message...",
+            "sending": "Sending...",
+            "sendingParts": "Sending: %s/%s",
+            "failed": "Not delivered",
+            "paymentIn": "Gave you $%s",
+            "paymentOut": "You gave $%s",
+            "tpaIn": "Wants to teleport to you",
+            "tpaHereIn": "Wants you to teleport to them",
+            "tpaOut": "Teleport request sent",
+            "tpaAnswer": "Your teleport request: %s",
+            "accept": "Accept",
+            "deny": "Deny",
+            "closeChat": "Close chat and delete history",
+            "closeWindow": "Close window",
+            "menu": {
+                "delete": "Delete chat",
+                "ignore": "Ignore player",
+                "tpa": "Send TPA",
+                "tpaHere": "Send TPA here",
+                "startKick": "Startkick",
+                "startJail": "Startjail"
+            }
         },
         "plotWheel": {
             "addPlot": "Add plot",
