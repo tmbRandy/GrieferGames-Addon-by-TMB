@@ -98,6 +98,9 @@ public class NearbyWidget extends TextHudWidget<NearbyWidgetConfig> {
                 if((player.getName().startsWith("§") && !player.getName().contains("Zauberer")) || player.getName().contains(" "))
                     continue;
 
+                if(isNpc(player))
+                    continue;
+
                 int dist = (int)Math.sqrt(player.getDistanceSquared(Laby.labyAPI().minecraft().getClientPlayer()));
 
                 if(dist > 1000)
@@ -108,6 +111,11 @@ public class NearbyWidget extends TextHudWidget<NearbyWidgetConfig> {
         }
 
         return output;
+    }
+
+    /** GrieferGames names its NPCs after the first 16 hex digits of their own UUID. */
+    private static boolean isNpc(Player player) {
+        return player.getUniqueId().toString().replace("-", "").substring(0, 16).equals(player.getName());
     }
 
     public static String extractMobInfo(String input) {
