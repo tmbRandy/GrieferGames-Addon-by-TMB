@@ -1,7 +1,7 @@
 package tmb.randy.tmbgriefergames.core.helper;
 
-import java.util.LinkedList;
 import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import net.labymod.api.Laby;
 import net.labymod.api.event.Subscribe;
 import net.labymod.api.event.client.chat.ChatMessageSendEvent;
@@ -14,7 +14,8 @@ public class Commander {
     private static final Commander INSTANCE = new Commander();
     private static final int COOLDOWN = 40;
 
-    private final Queue<String> queue = new LinkedList<>();
+    /** Commands are also queued by timer threads. */
+    private final Queue<String> queue = new ConcurrentLinkedQueue<>();
     private int counter = 0;
     private boolean dispatching = false;
 
@@ -36,8 +37,8 @@ public class Commander {
             return;
         }
 
-        if (!queue.isEmpty()) {
-            String command = queue.poll();
+        String command = queue.poll();
+        if (command != null) {
             dispatching = true;
             try {
                 Laby.labyAPI().minecraft().chatExecutor().chat(command);
