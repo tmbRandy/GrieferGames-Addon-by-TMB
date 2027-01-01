@@ -1,3 +1,5 @@
+rootProject.name = "griefergames-addon-by-tmb"
+
 pluginManagement {
     repositories {
         maven("https://maven.laby.net/api/v1/maven/release/")
@@ -6,12 +8,15 @@ pluginManagement {
         gradlePluginPortal()
         mavenCentral()
     }
-}
-plugins {
-    id("net.labymod.labygradle.settings") version "0.8.1"
+
+    plugins {
+        id("net.labymod.labygradle.settings") version "0.11.0"
+    }
 }
 
-rootProject.name = "griefergames-addon-by-tmb"
+plugins {
+    id("net.labymod.labygradle.settings")
+}
 
 include(":api")
 include(":core")
