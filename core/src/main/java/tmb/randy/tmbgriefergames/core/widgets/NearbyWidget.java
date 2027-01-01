@@ -259,11 +259,11 @@ public class NearbyWidget extends TextHudWidget<NearbyWidgetConfig> {
         private final ConfigProperty<Boolean> showDistance = new ConfigProperty<>(true);
 
         @SwitchSetting
-        private final ConfigProperty<Boolean> showFaces = new ConfigProperty<>(false);
+        private final ConfigProperty<Boolean> showFaces = new ConfigProperty<>(true);
 
         @DropdownEntryTranslationPrefix("tmbgriefergames.hudWidget.nearby.nameColor.entries")
         @DropdownSetting
-        private final ConfigProperty<NearbyNameColor> nameColor = ConfigProperty.createEnum(NearbyNameColor.DEFAULT);
+        private final ConfigProperty<NearbyNameColor> nameColor = ConfigProperty.createEnum(NearbyNameColor.PREFIX);
 
         public ConfigProperty<Boolean> getShowMobs() {return showMobs;}
         public ConfigProperty<NearbySorting> getSorting() {return sorting;}
