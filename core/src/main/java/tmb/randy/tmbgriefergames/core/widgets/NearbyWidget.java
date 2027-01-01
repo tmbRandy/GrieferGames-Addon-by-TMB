@@ -85,11 +85,13 @@ public class NearbyWidget extends TextHudWidget<NearbyWidgetConfig> {
 
         for (Player player : players) {
             int distance = (int) Math.sqrt(player.getDistanceSquared(self));
-            output.append(Component.text("\n" + player.getName() + " (" + distance + "m)"));
+            output.append(Component.newline())
+                .append(Component.text(player.getName() + " (" + distance + "m)"));
         }
 
         mobs.forEach((type, count) -> output
-            .append(Component.text("\n" + count + "x ", NamedTextColor.LIGHT_PURPLE))
+            .append(Component.newline())
+            .append(Component.text(count + "x ", NamedTextColor.LIGHT_PURPLE))
             .append(Component.text(type.displayName(), NamedTextColor.GOLD)));
 
         return output;
