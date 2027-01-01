@@ -18,6 +18,31 @@ import tmb.randy.tmbgriefergames.core.functions.Function;
 
 public class MsgTabs extends Function {
 
+    private static final String TAB_PREFIX = "➥ ";
+
+    private enum TabFilter {
+        OUTGOING_MSG("outgoing /msg", false, "[mir -> %s]"),
+        INCOMING_MSG("incoming /msg", true, "[%s -> mir]"),
+        INCOMING_PAYMENT("incoming payment", true, "%s hat dir $"),
+        OUTGOING_PAYMENT("outgoing payment", false, "Du hast %s $"),
+        INCOMING_TPA("incoming TPA", true, "%s möchte sich zu dir teleportieren."),
+        OUTGOING_TPA("outgoing TPA", false, "Anfrage gesendet an %s");
+
+        private final String filterName;
+        private final boolean playSound;
+        private final String tag;
+
+        TabFilter(String filterName, boolean playSound, String tag) {
+            this.filterName = filterName;
+            this.playSound = playSound;
+            this.tag = tag;
+        }
+
+        private String tagFor(ChatPartner partner) {
+            return tag.replace("%s", partner.display());
+        }
+    }
+
     private static String currentChatPartner = null;
     private static boolean clearedMsgTabs = false;
 
@@ -29,14 +54,28 @@ public class MsgTabs extends Function {
     public void chatReceiveEvent(ChatReceiveEvent event) {
         if(!Addon.settings().getChatConfig().getMsgTabMode().get()) return;
 
-        currentChatPartner = getChatPartnerName(event.chatMessage().getPlainText());
-        if(currentChatPartner != null) {
-            getTabForName(event.chatMessage().getPlainText());
+        String message = event.chatMessage().getPlainText();
+        ChatPartner partner = ChatPartner.fromPrivateMessage(message);
+        currentChatPartner = partner != null ? partner.name() : null;
 
-            if(Addon.isChatGuiClosed() && event.chatMessage().getPlainText().contains("[mir -> ")) {
-                reloadChat();
-                Addon.openChat();
-            }
+        if(partner == null) {
+            // Payments and teleport requests only show up in tabs that already exist
+            ChatPartner transactionPartner = ChatPartner.fromTransaction(message);
+            ChatTab tab = transactionPartner != null ? getTabForPartner(transactionPartner) : null;
+            if(tab != null)
+                updateFilters(tab, transactionPartner);
+            return;
+        }
+
+        ChatTab tab = getTabForPartner(partner);
+        if(tab != null)
+            updateFilters(tab, partner);
+        else
+            createTabForPartner(partner);
+
+        if(Addon.isChatGuiClosed() && message.startsWith("[mir -> ")) {
+            reloadChat();
+            Addon.openChat();
         }
     }
 
@@ -47,8 +86,8 @@ public class MsgTabs extends Function {
 
         ChatWindow mainWindow = getChatWindow();
         if(mainWindow != null) {
-            if(mainWindow.getActiveTab().getName().startsWith("➥ ")) {
-                String currentReciever = mainWindow.getActiveTab().getName().replace("➥ ", "");
+            if(mainWindow.getActiveTab().getName().startsWith(TAB_PREFIX)) {
+                String currentReciever = mainWindow.getActiveTab().getName().replace(TAB_PREFIX, "");
                 if(currentReciever.length() >= 3) {
                     String[] messageSplit = event.getMessage().split(" ");
                     if(messageSplit[0].startsWith("/") && !messageSplit[0].equalsIgnoreCase("/msg") && !messageSplit[0].equalsIgnoreCase("7msg") && !messageSplit[0].equalsIgnoreCase("(msg")
@@ -85,91 +124,48 @@ public class MsgTabs extends Function {
         }
     }
 
-    public ChatTab createTabForPlayer(String message) {
+    private ChatTab createTabForPartner(ChatPartner partner) {
         ChatWindow mainWindow = getChatWindow();
-        if(mainWindow != null) {
+        if(mainWindow == null) return null;
 
-            String name = getChatPartnerName(message);
-            String rank = getChatPartnerRank(message);
+        RootChatTabConfig tabConfig = new RootChatTabConfig(Type.CUSTOM, TAB_PREFIX + partner.name());
+        ChatTab tab = mainWindow.initializeTab(tabConfig);
 
-            String incomingFilter = "[" + rank + " ┃ " + name + " -> mir]";
-            String outgoingFilter = "[mir -> " + rank + " ┃ " + name + "]";
-            String incomingPaymentFilter = rank + " ┃ " + name + " hat dir $";
-            String outgoingPaymentFilter = "Du hast " + rank + " ┃ " + name + " $";
-            String incomingTPAFilter = rank + " ┃ " + name + " möchte sich zu dir teleportieren.";
-            String outgoingTPAFilter = "Anfrage gesendet an " + rank + " ┃ " + name;
-
-            RootChatTabConfig tabConfig = new RootChatTabConfig(Type.CUSTOM, "➥ " + name);
-            ChatTab tab = mainWindow.initializeTab(tabConfig);
-
-            ChatFilter filterOutgoingMsg = new ChatFilter();
-            filterOutgoingMsg.name().set("outgoing /msg");
-            filterOutgoingMsg.getIncludedTags().add(outgoingFilter);
-            filterOutgoingMsg.shouldPlaySound().set(false);
-            filterOutgoingMsg.caseSensitive().set(true);
-
-            ChatFilter filterIncomingMsg = new ChatFilter();
-            filterIncomingMsg.name().set("incoming /msg");
-            filterIncomingMsg.getIncludedTags().add(incomingFilter);
-            filterIncomingMsg.shouldPlaySound().set(true);
-            filterIncomingMsg.caseSensitive().set(true);
-
-            ChatFilter incomingPayment = new ChatFilter();
-            incomingPayment.name().set("incoming payment");
-            incomingPayment.getIncludedTags().add(incomingPaymentFilter);
-            incomingPayment.shouldPlaySound().set(true);
-            incomingPayment.caseSensitive().set(true);
-
-            ChatFilter outgoingPayment = new ChatFilter();
-            outgoingPayment.name().set("outgoing payment");
-            outgoingPayment.getIncludedTags().add(outgoingPaymentFilter);
-            outgoingPayment.shouldPlaySound().set(false);
-            outgoingPayment.caseSensitive().set(true);
-
-            ChatFilter incomingTPA = new ChatFilter();
-            incomingTPA.name().set("incoming TPA");
-            incomingTPA.getIncludedTags().add(incomingTPAFilter);
-            incomingTPA.shouldPlaySound().set(true);
-            incomingTPA.caseSensitive().set(true);
-
-            ChatFilter outgoingTPA = new ChatFilter();
-            outgoingTPA.name().set("outgoing TPA");
-            outgoingTPA.getIncludedTags().add(outgoingTPAFilter);
-            outgoingTPA.shouldPlaySound().set(false);
-            outgoingTPA.caseSensitive().set(true);
-
-            tab.config().filters().get().add(filterOutgoingMsg);
-            tab.config().filters().get().add(filterIncomingMsg);
-            tab.config().filters().get().add(incomingPayment);
-            tab.config().filters().get().add(outgoingPayment);
-            tab.config().filters().get().add(incomingTPA);
-            tab.config().filters().get().add(outgoingTPA);
-
-
-            return tab;
+        for (TabFilter tabFilter : TabFilter.values()) {
+            ChatFilter filter = new ChatFilter();
+            filter.name().set(tabFilter.filterName);
+            filter.shouldPlaySound().set(tabFilter.playSound);
+            filter.caseSensitive().set(true);
+            filter.getIncludedTags().add(tabFilter.tagFor(partner));
+            tab.config().filters().get().add(filter);
         }
-        return null;
+
+        return tab;
     }
 
-    private ChatTab getTabForName(String message) {
-        String chatPartner = getChatPartnerName(message);
-        ChatTab output = null;
+    // Rank and suffix can change while the tab is open, so add the current spelling to its filters
+    private void updateFilters(ChatTab tab, ChatPartner partner) {
+        for (ChatFilter filter : tab.config().filters().get()) {
+            for (TabFilter tabFilter : TabFilter.values()) {
+                if(!tabFilter.filterName.equals(filter.name().get())) continue;
 
+                String tag = tabFilter.tagFor(partner);
+                if(filter.getIncludedTags().getTags().stream().noneMatch(t -> tag.equals(t.getContent())))
+                    filter.getIncludedTags().add(tag);
+            }
+        }
+    }
+
+    private ChatTab getTabForPartner(ChatPartner partner) {
         ChatWindow mainWindow = getChatWindow();
         if(mainWindow != null) {
             for (ChatTab tab : mainWindow.getTabs()) {
-                if(tab.getName().equals("➥ " + chatPartner)) {
-                    output = tab;
-                    break;
-                }
-            }
-
-            if(output == null) {
-                output = createTabForPlayer(message);
+                if(tab.getName().equals(TAB_PREFIX + partner.name()))
+                    return tab;
             }
         }
 
-        return output;
+        return null;
     }
 
     private void clearAllMsgTabs() {
@@ -177,7 +173,7 @@ public class MsgTabs extends Function {
         if(mainWindow != null) {
             List<ChatTab> tabsToRemove = new ArrayList<>();
             for (ChatTab tab : mainWindow.getTabs()) {
-                if(tab.getName().startsWith("➥ ")) {
+                if(tab.getName().startsWith(TAB_PREFIX)) {
                     tabsToRemove.add(tab);
                 }
             }
@@ -198,40 +194,6 @@ public class MsgTabs extends Function {
                 }
             }
         }
-        return null;
-    }
-
-    private String getChatPartnerName(String message) {
-        if(message.contains("[mir ->") || message.contains("-> mir]")) {
-            String[] split = message.split(" ");
-            if(split.length >= 5) {
-                boolean returnNext = false;
-                for (String string : split) {
-                    if(returnNext)
-                        return string.replace("[", "").replace("]", "");
-                    else if(string.equals("┃"))
-                        returnNext = true;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private String getChatPartnerRank(String message) {
-        if(message.contains("[mir ->") || message.contains("-> mir]")) {
-            String[] split = message.split(" ");
-            String previous = "";
-
-            for (String string : split) {
-                if(string.equals("┃")) {
-                    return previous.replace("[", "").replace("]", "");
-                } else {
-                    previous = string;
-                }
-            }
-        }
-
         return null;
     }
 
