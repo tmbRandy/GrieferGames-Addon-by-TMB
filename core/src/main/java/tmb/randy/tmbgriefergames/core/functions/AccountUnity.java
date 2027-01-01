@@ -1,25 +1,27 @@
 package tmb.randy.tmbgriefergames.core.functions;
 
-import java.util.Collection;
-import java.util.Objects;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import net.labymod.accountmanager.storage.account.Account;
 import net.labymod.api.Laby;
-import net.labymod.api.client.component.TextComponent;
-import net.labymod.api.client.scoreboard.Scoreboard;
-import net.labymod.api.client.scoreboard.ScoreboardTeam;
+import net.labymod.api.client.entity.player.ClientPlayer;
+import net.labymod.api.client.network.ClientPacketListener;
 import net.labymod.api.event.client.chat.ChatReceiveEvent;
 import net.labymod.api.event.client.lifecycle.GameTickEvent;
 import net.labymod.api.event.client.scoreboard.ScoreboardTeamEntryAddEvent;
-import net.labymod.api.mojang.GameProfile;
 import tmb.randy.tmbgriefergames.core.Addon;
 import tmb.randy.tmbgriefergames.core.Const;
 import tmb.randy.tmbgriefergames.core.enums.Functions;
 import tmb.randy.tmbgriefergames.core.helper.CBtracker;
 import tmb.randy.tmbgriefergames.core.helper.Commander;
+import tmb.randy.tmbgriefergames.core.helper.Sideboard;
 
 public class AccountUnity extends Function {
 
+    private static final long PAYMENT_COOLDOWN_MILLIS = 10_000;
+
     private int counter = 0;
+    private long lastPayment;
 
     public AccountUnity() {
         super(Functions.ACCOUNTUNITY.name());
@@ -74,76 +76,29 @@ public class AccountUnity extends Function {
     }
 
     private void payToMainAccount() {
-        if (Laby.labyAPI().minecraft().clientWorld() != null
-            && Laby.labyAPI().minecraft().getClientPlayer() != null) {
-            if (Laby.labyAPI().getAccountManager().getAccounts().length > 1
-                && !Addon.settings().getAccountUnitySubConfig()
-                .getMainAccount().get().isEmpty()
-                && !isCurrentAccountMainAccount()
-                && getBalance() > 0f
-                && CBtracker.isCommandAbleCB()) {
-                String mainAccountPlayerName = Addon.settings()
-                    .getAccountUnitySubConfig().getMainAccount().get();
-                if (mainAccountPlayerName != null) {
-                    if (!mainAccountPlayerName.equals(
-                        Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer())
-                            .getName())) {
-                        if (isPlayerOnCB(mainAccountPlayerName)) {
-                            Commander.queue("/pay " + mainAccountPlayerName + " " + getBalance());
-                        }
-                    }
-                }
-            }
-        }
+        ClientPlayer player = Laby.labyAPI().minecraft().getClientPlayer();
+        String mainAccount = Addon.settings().getAccountUnitySubConfig().getMainAccount().get();
+
+        if (player == null || mainAccount == null || mainAccount.isEmpty()
+            || mainAccount.equalsIgnoreCase(player.getName())
+            || Laby.labyAPI().getAccountManager().getAccounts().length <= 1
+            || !CBtracker.isCommandAbleCB()) return;
+
+        // Give the last payment time to arrive, otherwise the same balance would be paid again
+        long now = System.currentTimeMillis();
+        if (now - lastPayment < PAYMENT_COOLDOWN_MILLIS) return;
+
+        // 0 if the balance of this server is not known yet
+        BigDecimal balance = BigDecimal.valueOf(Sideboard.getBalance()).setScale(2, RoundingMode.DOWN);
+        if (balance.signum() <= 0 || !isPlayerOnCB(mainAccount)) return;
+
+        lastPayment = now;
+        Commander.queue("/pay " + mainAccount + " " + balance.stripTrailingZeros().toPlainString());
     }
 
-    private boolean isCurrentAccountMainAccount() {
-        GameProfile currentPlayerProfile = Objects.requireNonNull(
-            Laby.labyAPI().minecraft().getClientPlayer()).profile();
-        String currentName = currentPlayerProfile.getUsername();
-        return currentName.equals(
-            Addon.settings().getAccountUnitySubConfig().getMainAccount()
-                .get());
-    }
-
-    private float getBalance() {
-        Scoreboard scoreboard = Laby.labyAPI().minecraft().getScoreboard();
-
-        if (scoreboard == null)
-            return 0f;
-
-        for (ScoreboardTeam team : scoreboard.getTeams()) {
-            if (team.getTeamName().equals("money_value")) {
-                try {
-                    return Float.parseFloat(
-                        ((TextComponent) team.getPrefix()).getText().replace("$", "")
-                            .replace(".", "").replace(",", "."));
-                } catch (Exception e) {
-                    return 0f;
-                }
-
-            }
-        }
-        return 0f;
-    }
-
-    private boolean isPlayerOnCB(String name) {
-        if (name == null) {
-            return false;
-        }
-
-        if (Laby.labyAPI().minecraft().getScoreboard() instanceof Scoreboard scoreboard) {
-            for (ScoreboardTeam team : scoreboard.getTeams()) {
-                Collection<String> members = team.getEntries();
-
-                for (String member : members) {
-                    if (member.equalsIgnoreCase(name)) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
+    private static boolean isPlayerOnCB(String name) {
+        ClientPacketListener listener = Laby.labyAPI().minecraft().getClientPacketListener();
+        return listener != null && listener.getNetworkPlayerInfos().stream()
+            .anyMatch(info -> name.equalsIgnoreCase(info.profile().getUsername()));
     }
 }

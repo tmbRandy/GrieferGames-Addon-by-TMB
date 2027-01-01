@@ -48,10 +48,17 @@ public class Sideboard {
     private static final Map<SideboardField, String> values = new EnumMap<>(SideboardField.class);
     private static final Set<String> changedRows = new HashSet<>();
     private static final Queue<Runnable> liveUpdates = new ConcurrentLinkedQueue<>();
+    // Only set by the server itself, so unlike the sideboard value it is never outdated
+    private static double balance;
     private static int ticksUntilRead;
 
     /** The last known value or null. */
     public static synchronized String get(SideboardField field) {return values.get(field);}
+
+    /** The exact balance on the current server or 0 as long as the server has not announced it. */
+    public static synchronized double getBalance() {return balance;}
+
+    private static synchronized void setBalance(double newBalance) {balance = newBalance;}
 
     private static synchronized void put(SideboardField field, String value) {
         // Placeholders of the sideboard if there is nothing to display, e.g. outside of plots or in the lobby
@@ -95,6 +102,7 @@ public class Sideboard {
         discardPending();
         synchronized (Sideboard.class) {
             values.keySet().removeIf(SideboardField::isServerBound);
+            balance = 0;
         }
     }
 
@@ -103,6 +111,7 @@ public class Sideboard {
         discardPending();
         synchronized (Sideboard.class) {
             values.clear();
+            balance = 0;
         }
     }
 
@@ -147,6 +156,7 @@ public class Sideboard {
 
         double amount = buffer.getDouble();
         liveUpdates.add(() -> {
+            if (field == SideboardField.MONEY) setBalance(amount);
             // While joining, 0 is sent before the real balance is loaded
             if (field == SideboardField.MONEY && amount == 0 && get(field) == null) return;
             put(field, format(amount, "#,##0.##") + "$");
