@@ -16,6 +16,7 @@ import tmb.randy.tmbgriefergames.api.enums.CBs;
 import tmb.randy.tmbgriefergames.core.enums.Functions;
 import tmb.randy.tmbgriefergames.api.events.CbChangedEvent;
 import tmb.randy.tmbgriefergames.api.events.ToggleFunctionEvent;
+import tmb.randy.tmbgriefergames.core.helper.BaseHelper;
 import tmb.randy.tmbgriefergames.core.helper.CBtracker;
 
 public class PlayerTracer extends ActiveFunction {
@@ -38,15 +39,7 @@ public class PlayerTracer extends ActiveFunction {
     public void chatReceiveEvent(ChatReceiveEvent event) {
         String msg = event.chatMessage().getPlainText();
         if(msg.endsWith("Kicked whilst connecting to connector: Du hast dich zu schnell wieder eingeloggt. Versuche es später erneut.") && isEnabled()) {
-            new java.util.Timer().schedule(
-                new java.util.TimerTask() {
-                    @Override
-                    public void run() {
-                        Laby.labyAPI().minecraft().chatExecutor().chat(Const.Cmd.SWITCH + CBlist.get(nextServer));
-                    }
-                },
-                1000
-            );
+            BaseHelper.runLater(1000, () -> Laby.labyAPI().minecraft().chatExecutor().chat(Const.Cmd.SWITCH + CBlist.get(nextServer)));
             event.setCancelled(true);
         } else if(isEnabled() && ((msg.startsWith(Const.Chat.AUTOSWITCH_START) && msg.endsWith(Const.Chat.AUTOSWITCH_END) || (msg.startsWith(Const.Chat.SERVERSWITCH_START) && msg.endsWith(Const.Chat.SERVERSWITCH_END)))))  {
             event.setCancelled(true);
@@ -59,16 +52,10 @@ public class PlayerTracer extends ActiveFunction {
                     stop();
                 } else if(nextServer < CBlist.size()) {
                     nextServer++;
-                    new java.util.Timer().schedule(
-                        new java.util.TimerTask() {
-                            @Override
-                            public void run() {
-                                if (isEnabled())
-                                    Laby.labyAPI().minecraft().chatExecutor().chat(Const.Cmd.SWITCH + CBlist.get(nextServer));
-                            }
-                        },
-                        6000
-                    );
+                    BaseHelper.runLater(6000, () -> {
+                        if (isEnabled())
+                            Laby.labyAPI().minecraft().chatExecutor().chat(Const.Cmd.SWITCH + CBlist.get(nextServer));
+                    });
                 } else
                     stop();
             }

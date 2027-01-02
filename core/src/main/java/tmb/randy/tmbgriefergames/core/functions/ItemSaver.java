@@ -1,132 +1,108 @@
 package tmb.randy.tmbgriefergames.core.functions;
 
-import java.util.Objects;
+import java.util.Map;
 import net.labymod.api.Laby;
+import net.labymod.api.client.entity.player.ClientPlayer;
 import net.labymod.api.client.world.item.ItemStack;
-import net.labymod.api.component.data.DataComponentKey;
-import net.labymod.api.event.client.input.MouseButtonEvent;
-import net.labymod.api.event.client.input.MouseButtonEvent.Action;
 import tmb.randy.tmbgriefergames.core.Addon;
 import tmb.randy.tmbgriefergames.core.enums.Functions;
 
+/**
+ * Knows the valuable items and what must never be done with them. The blocking itself happens in the
+ * ItemGuard of each version, which checks every outgoing packet.
+ */
 public class ItemSaver extends Function {
+
+    private static final long MESSAGE_COOLDOWN_NANOS = 2_000_000_000L;
+
+    private static volatile long lastMessage = System.nanoTime() - MESSAGE_COOLDOWN_NANOS;
 
     public ItemSaver() {
         super(Functions.ITEMSAVER.name());
     }
 
-    public enum ProtectionItems {
-        BONZE_SWORD, BIRTH_SWORD, SOS, BIRTH_BOW
+    public enum Click {
+        LEFT, RIGHT
     }
 
-    public static String getVersionizedNbtStringFor(ProtectionItems item) {
-        return switch (Laby.labyAPI().minecraft().getVersion()) {
-            case "1.8.9" -> switch (item) {
-                case BONZE_SWORD -> "[0:{lvl:21s,id:16s},1:{lvl:3s,id:34s},2:{lvl:2s,id:20s},3:{lvl:5s,id:61s},4:{lvl:21s,id:21s}]";
-                case BIRTH_SWORD -> "[0:{lvl:21s,id:16s},1:{lvl:2s,id:20s},2:{lvl:5s,id:61s},3:{lvl:21s,id:21s}]";
-                case SOS -> "[0:{lvl:-6s,id:18s},1:{lvl:-6s,id:18s},2:{lvl:-6s,id:7s}]";
-                case BIRTH_BOW -> "[0:{lvl:22s,id:48s},1:{lvl:4s,id:49s},2:{lvl:1s,id:51s},3:{lvl:4s,id:19s},4:{lvl:22s,id:21s}]";
-            };
-            case "1.12.2" -> switch (item) {
-                case BONZE_SWORD -> "[{lvl:21s,id:16s},{lvl:3s,id:34s},{lvl:2s,id:20s},{lvl:5s,id:61s},{lvl:21s,id:21s}]";
-                case BIRTH_SWORD -> "[{lvl:21s,id:16s},{lvl:2s,id:20s},{lvl:5s,id:61s},{lvl:21s,id:21s}]";
-                case SOS -> "[{lvl:-6s,id:21s},{lvl:-6s,id:18s},{lvl:-6s,id:7s}]";
-                case BIRTH_BOW -> "[{lvl:22s,id:48s},{lvl:4s,id:49s},{lvl:1s,id:51s},{lvl:4s,id:19s},{lvl:22s,id:21s}]";
-            };
-            default -> "";
-        };
-    }
+    /** The valuable items, recognized by their enchantments (id to level). */
+    public enum ProtectedItem {
+        BONZE_SWORD(Click.LEFT, "item_saver_message_sword", Map.of(16, 21, 34, 3, 20, 2, 61, 5, 21, 21)),
+        BIRTH_SWORD(Click.LEFT, "item_saver_message_sword", Map.of(16, 21, 20, 2, 61, 5, 21, 21)),
+        // The third enchantment differs between the versions, these two are always there
+        SOS(Click.RIGHT, "item_saver_message_sos", Map.of(18, -6, 7, -6)),
+        BIRTH_BOW(Click.RIGHT, "item_saver_message_birth_bow", Map.of(48, 22, 49, 4, 51, 1, 19, 4, 21, 22));
 
+        private final Click blockedClick;
+        private final String message;
+        private final Map<Integer, Integer> enchantments;
 
-    @Override
-    public void mouseButtonEvent(MouseButtonEvent event) {
-        if(Addon.settings().getItemProtection().get()) {
-            if(Laby.labyAPI().minecraft().getClientPlayer() != null) {
-                if(Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).getMainHandItemStack() != null) {
-                    ItemStack stack = Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).getMainHandItemStack();
-                    if(stack.hasDataComponentContainer()) {
-                        if(stack.getDataComponentContainer().has(DataComponentKey.simple("ench"))) {
-                            String enchantments = stack.getDataComponentContainer().get(DataComponentKey.simple("ench")).toString();
+        ProtectedItem(Click blockedClick, String message, Map<Integer, Integer> enchantments) {
+            this.blockedClick = blockedClick;
+            this.message = message;
+            this.enchantments = enchantments;
+        }
 
-                            if(event.action() == Action.CLICK) {
-                                if((enchantments.equals(getVersionizedNbtStringFor(ProtectionItems.BONZE_SWORD)) || enchantments.equals(getVersionizedNbtStringFor(ProtectionItems.BIRTH_SWORD))) && event.button().isLeft()) {
-                                    Addon.displayNotification("§4§l" + Addon.translate("itemSaver.item_saver_message_sword"));
-                                    Addon.getConnection().changeSlot(findHotbarSlotforItem());
-                                    event.setCancelled(true);
-                                } else if(enchantments.equals(getVersionizedNbtStringFor(ProtectionItems.SOS)) && event.button().isRight()) {
-                                    Addon.displayNotification("§4§l" + Addon.translate("itemSaver.item_saver_message_sos"));
-                                    Addon.getConnection().changeSlot(findHotbarSlotforBlock());
-                                    event.setCancelled(true);
-                                } else if(enchantments.equals(getVersionizedNbtStringFor(ProtectionItems.BIRTH_BOW)) && event.button().isRight()) {
-                                    Addon.displayNotification("§4§l" + Addon.translate("itemSaver.item_saver_message_birth_bow"));
-                                    Addon.getConnection().changeSlot(findHotbarSlotforItem());
-                                    event.setCancelled(true);
-                                }
-                            }
-                        }
-                    }
-                }
+        /**
+         * Finds the valuable item with these enchantments. The order and additional enchantments do
+         * not matter, so a modified item stays protected.
+         *
+         * @return null if the item is not a valuable one
+         */
+        public static ProtectedItem find(Map<Integer, Integer> enchantments) {
+            for (ProtectedItem item : values()) {
+                if (enchantments.entrySet().containsAll(item.enchantments.entrySet()))
+                    return item;
             }
+            return null;
         }
     }
 
-    public static int findHotbarSlotforBlock() {
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().itemStackAt(i);
+    /** LabyMod only allows this protection on GrieferGames, so it must stay off everywhere else. */
+    public static boolean isEnabled() {
+        return Addon.settings().getItemProtection().get() && Addon.isGG();
+    }
 
-            if (stack.isAir()) {
-                return i;
-            }
-        }
+    /** Whether this click has to be blocked. Tells the player why, if so. */
+    public static boolean blocks(ProtectedItem item, Click click) {
+        if (item == null || item.blockedClick != click || !isEnabled())
+            return false;
 
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().itemStackAt(i);
+        showMessage(item);
+        return true;
+    }
 
-            if(stack.isItem()) {
-                return i;
-            }
-        }
+    /** A held mouse button or a printer tries it again every tick, so the message has a cooldown. */
+    private static void showMessage(ProtectedItem item) {
+        long now = System.nanoTime();
+        if (now - lastMessage < MESSAGE_COOLDOWN_NANOS)
+            return;
 
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().itemStackAt(i);
-
-            if(stack.isBlock() && !stack.hasDataComponentContainer()) {
-                return i;
-            }
-        }
-
-        return Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().getSelectedIndex() == 8 ? 0 : Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().getSelectedIndex() + 1;
+        lastMessage = now;
+        // Packets can be sent from any thread
+        Laby.labyAPI().minecraft().executeOnRenderThread(
+            () -> Addon.displayNotification("§4§l" + Addon.translate("itemSaver." + item.message)));
     }
 
     public static int findHotbarSlotforItem() {
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().itemStackAt(i);
+        ClientPlayer player = Laby.labyAPI().minecraft().getClientPlayer();
 
-            if (stack.isAir()) {
+        for (int i = 0; i < 9; i++) {
+            if (player.inventory().itemStackAt(i).isAir())
                 return i;
-            }
         }
 
         for (int i = 0; i < 9; i++) {
-            ItemStack stack = Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().itemStackAt(i);
-
-            if(stack.isBlock()) {
+            if (player.inventory().itemStackAt(i).isBlock())
                 return i;
-            }
         }
 
         for (int i = 0; i < 9; i++) {
-            ItemStack stack = Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().itemStackAt(i);
-
-            if(stack.isItem() && !stack.hasDataComponentContainer()) {
+            ItemStack stack = player.inventory().itemStackAt(i);
+            if (stack.isItem() && !stack.hasDataComponentContainer())
                 return i;
-            }
         }
 
-        return Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().getSelectedIndex() == 8 ? 0 : Objects.requireNonNull(Laby.labyAPI().minecraft().getClientPlayer()).inventory().getSelectedIndex() + 1;
+        return (player.inventory().getSelectedIndex() + 1) % 9;
     }
-
-
-
 }
-

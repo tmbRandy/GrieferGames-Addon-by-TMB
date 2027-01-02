@@ -2,12 +2,11 @@ package tmb.randy.tmbgriefergames.core.functions.chat;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Timer;
-import java.util.TimerTask;
 import net.labymod.api.event.client.chat.ChatMessageSendEvent;
 import tmb.randy.tmbgriefergames.core.Addon;
 import tmb.randy.tmbgriefergames.core.enums.Functions;
 import tmb.randy.tmbgriefergames.core.functions.Function;
+import tmb.randy.tmbgriefergames.core.helper.BaseHelper;
 
 public class CooldownNotifier extends Function {
 
@@ -33,12 +32,7 @@ public class CooldownNotifier extends Function {
 
         for (Cooldown cooldown : cooldowns) {
             if(str.matches(cooldown.command())) {
-                new Timer().schedule(new TimerTask() {
-                    @Override
-                    public void run() {
-                        Addon.displayNotification("§f" + Addon.translate(cooldown.notificationKey()));
-                    }
-                }, cooldown.cooldown());
+                BaseHelper.runLater(cooldown.cooldown(), () -> Addon.displayNotification("§f" + Addon.translate(cooldown.notificationKey())));
             }
         }
     }

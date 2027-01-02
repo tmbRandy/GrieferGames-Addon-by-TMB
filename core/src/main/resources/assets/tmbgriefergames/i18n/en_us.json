@@ -191,7 +191,7 @@
             },
             "itemProtection": {
                 "name": "Item protection",
-                "description": "Prevents you from using expensive farming items like Bonze Klinge, Birth Klinge, Birth Bogen, placing of SoS. CAUTION! This function will only work for clicks performed by the user. Software based clicks (performed by an auto clicker) will still damage or set your item."
+                "description": "Prevents you from using expensive farming items like Bonze Klinge, Birth Klinge, Birth Bogen, placing of SoS. Also works for auto clickers and other mods like Schematica."
             },
             "blockMarker": {
                 "name": "Block marker",
@@ -313,15 +313,15 @@
                 },
                 "autoDropRods": {
                     "name": "Discard fishing rods",
-                    "description": "Your inventory or enderchest must be open. Rods with custom name will not be dropped."
+                    "description": "Also works while your inventory is closed. The rod in your hand and renamed rods are kept, spare rods without a custom name are dropped."
                 },
                 "autoDropBows": {
                     "name": "Discard bows",
-                    "description": "Your inventory or enderchest must be open."
+                    "description": "Also works while your inventory is closed."
                 },
                 "autoDropSaddle": {
                     "name": "Discard saddles",
-                    "description": "Your inventory or enderchest must be open."
+                    "description": "Also works while your inventory is closed."
                 },
                 "autoDropFish": {
                     "name": "Discard fish",
@@ -329,11 +329,11 @@
                 },
                 "autoDropBooks": {
                     "name": "Discard enchanted books",
-                    "description": "Your inventory or enderchest must be open."
+                    "description": "Also works while your inventory is closed."
                 },
                 "autoDropLilypads": {
                     "name": "Discard lily pads",
-                    "description": "Your inventory or enderchest must be open."
+                    "description": "Also works while your inventory is closed."
                 },
                 "header": {
                     "rubbish": {
@@ -535,6 +535,7 @@
             "V3started": "Auto crafter V3 started...",
             "V3stopped": "Autocrafter V3 stopped.",
             "noSourceFound": "No source chest found.",
+            "emptySource": "The source chest for %s is empty or has no full stacks left. Auto crafter V3 was stopped.",
             "chooseVariant": "There are several possible recipes for this item. Please select one and press ENTER"
         },
         "mobs": {

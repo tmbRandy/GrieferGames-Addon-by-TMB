@@ -1,10 +1,5 @@
 package tmb.randy.tmbgriefergames.v1_8_9.functions;
 
-import static tmb.randy.tmbgriefergames.core.functions.ItemSaver.findHotbarSlotforItem;
-
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import net.labymod.api.event.client.input.MouseButtonEvent;
 import net.labymod.api.event.client.input.MouseButtonEvent.Action;
 import net.minecraft.item.ItemBow;
@@ -14,12 +9,13 @@ import tmb.randy.tmbgriefergames.core.Addon;
 import tmb.randy.tmbgriefergames.core.enums.Functions;
 import tmb.randy.tmbgriefergames.core.functions.Function;
 import tmb.randy.tmbgriefergames.core.functions.ItemSaver;
-import tmb.randy.tmbgriefergames.core.functions.ItemSaver.ProtectionItems;
+import tmb.randy.tmbgriefergames.core.functions.ItemSaver.ProtectedItem;
 import tmb.randy.tmbgriefergames.v1_8_9.Helper;
+import tmb.randy.tmbgriefergames.v1_8_9.ItemGuard;
 
+/** Half automatic bow sword: after shooting the bow it switches to the sword in slot 1 and back. */
 public class HABK extends Function {
-
-    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+    private static final long SWITCH_DELAY_MS = 5;
 
     public HABK() {
         super(Functions.HABK.name());
@@ -27,35 +23,26 @@ public class HABK extends Function {
 
     @Override
     public void mouseButtonEvent(MouseButtonEvent event) {
-        if (Addon.settings().getSwordsSubConfig().getHABKenabled().get() && event.button().isRight() && event.action() == Action.RELEASE) {
-            int selectedSlot = Helper.getPlayer().inventory.currentItem;
+        if (!Addon.settings().getSwordsSubConfig().getHABKenabled().get() || !event.button().isRight() || event.action() != Action.RELEASE)
+            return;
 
-            ItemStack heldItemStack = Helper.getPlayer().inventory.getStackInSlot(selectedSlot);
-            ItemStack firstItemStack = Helper.getPlayer().inventory.getStackInSlot(0);
+        int selectedSlot = Helper.getHotbarSlot();
+        ItemStack heldItem = Helper.getInventoryStack(selectedSlot);
+        ItemStack firstItem = Helper.getInventoryStack(0);
 
-            String enchantments = getEnchantments(heldItemStack);
+        if (ItemGuard.find(heldItem) == ProtectedItem.BIRTH_BOW) {
+            // The item protection already keeps this bow from shooting
+            if (ItemSaver.isEnabled())
+                return;
 
-            if(enchantments != null && enchantments.equals(ItemSaver.getVersionizedNbtStringFor(ProtectionItems.BIRTH_BOW))) {
-                Addon.getConnection().changeSlot(findHotbarSlotforItem());
-                Addon.displayNotification("§4§l" + Addon.translate("itemSaver.item_saver_message_birth_bow"));
-                event.setCancelled(true);
-            } else if (heldItemStack != null && heldItemStack.getItem() instanceof ItemBow && firstItemStack.getItem() instanceof ItemSword) {
-
-                scheduler.schedule(() -> {
-                    Helper.getPlayer().inventory.currentItem = 0;
-                    scheduler.schedule(() -> Helper.getPlayer().inventory.currentItem = selectedSlot,
-                        Addon.settings().getSwordsSubConfig().getHABKcooldown().get(), TimeUnit.MILLISECONDS);
-                }, 5, TimeUnit.MILLISECONDS);
-            }
+            Helper.setHotbarSlot(ItemSaver.findHotbarSlotforItem());
+            Addon.displayNotification("§4§l" + Addon.translate("itemSaver.item_saver_message_birth_bow"));
+            event.setCancelled(true);
+        } else if (heldItem != null && heldItem.getItem() instanceof ItemBow && firstItem != null && firstItem.getItem() instanceof ItemSword) {
+            Helper.runLater(SWITCH_DELAY_MS, () -> {
+                Helper.setHotbarSlot(0);
+                Helper.runLater(Addon.settings().getSwordsSubConfig().getHABKcooldown().get(), () -> Helper.setHotbarSlot(selectedSlot));
+            });
         }
-    }
-
-    private String getEnchantments(ItemStack itemStack) {
-        if(itemStack != null && itemStack.getTagCompound() != null) {
-            if(itemStack.getTagCompound().hasKey("ench")) {
-                return itemStack.getTagCompound().getTag("ench").toString();
-            }
-        }
-        return null;
     }
 }

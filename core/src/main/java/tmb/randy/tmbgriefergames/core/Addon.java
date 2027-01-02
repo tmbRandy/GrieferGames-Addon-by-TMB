@@ -22,18 +22,18 @@ import org.jetbrains.annotations.NotNull;
 import tmb.randy.tmbgriefergames.core.activities.chat.ChatBarOverlay;
 import tmb.randy.tmbgriefergames.core.activities.plotwheel.PlotWheelActivity;
 import tmb.randy.tmbgriefergames.core.activities.plotwheel.PlotWheelPlot;
-import tmb.randy.tmbgriefergames.core.commands.AutocraftV2Command;
-import tmb.randy.tmbgriefergames.core.commands.AutocraftV3Command;
 import tmb.randy.tmbgriefergames.core.commands.DKsCommand;
 import tmb.randy.tmbgriefergames.core.commands.DescribedCommand;
-import tmb.randy.tmbgriefergames.core.commands.EjectCommand;
 import tmb.randy.tmbgriefergames.core.commands.PayAllCommand;
 import tmb.randy.tmbgriefergames.core.commands.PlayerTracerCommand;
+import tmb.randy.tmbgriefergames.core.commands.ToggleFunctionCommand;
 import tmb.randy.tmbgriefergames.core.config.Configuration;
 import tmb.randy.tmbgriefergames.api.enums.CBs;
 import tmb.randy.tmbgriefergames.api.enums.FunctionState;
 import tmb.randy.tmbgriefergames.api.events.CbChangedEvent;
+import tmb.randy.tmbgriefergames.core.enums.Functions;
 import tmb.randy.tmbgriefergames.core.functions.AccountUnity;
+import tmb.randy.tmbgriefergames.core.functions.AutoLoot;
 import tmb.randy.tmbgriefergames.api.ITmbGGAddonAPI;
 import tmb.randy.tmbgriefergames.api.TmbGGAddonAPI;
 import tmb.randy.tmbgriefergames.api.functions.ActiveFunction;
@@ -49,6 +49,7 @@ import tmb.randy.tmbgriefergames.core.functions.chat.PaymentValidator;
 import tmb.randy.tmbgriefergames.core.functions.chat.TypeCorrection;
 import tmb.randy.tmbgriefergames.core.functions.chat.optimized.OptimizedChat;
 import tmb.randy.tmbgriefergames.core.generated.DefaultReferenceStorage;
+import tmb.randy.tmbgriefergames.core.helper.BaseHelper;
 import tmb.randy.tmbgriefergames.core.helper.CBtracker;
 import tmb.randy.tmbgriefergames.core.helper.Commander;
 import tmb.randy.tmbgriefergames.core.helper.HopperTracker;
@@ -80,7 +81,8 @@ public class Addon extends LabyAddon<Configuration> {
       optimizedChat,
       new ItemSaver(),
       new AccountUnity(),
-      new TooltipExtension()
+      new TooltipExtension(),
+      new AutoLoot()
       ));
 
     private final Set<DescribedCommand> commands = new HashSet<>();
@@ -106,9 +108,9 @@ public class Addon extends LabyAddon<Configuration> {
       registerCommand(new DKsCommand());
         registerCommand(new PayAllCommand());
         registerCommand(new PlayerTracerCommand());
-        registerCommand(new AutocraftV2Command());
-        registerCommand(new AutocraftV3Command());
-        registerCommand(new EjectCommand());
+        registerCommand(new ToggleFunctionCommand(Functions.CRAFTV2, "autocraft", "craftv2") {});
+        registerCommand(new ToggleFunctionCommand(Functions.CRAFTV3, "craftV3") {});
+        registerCommand(new ToggleFunctionCommand(Functions.EJECT, "auswurf") {});
 
       HudWidgetCategory category = new HudWidgetCategory(getNamespace());
       labyAPI().hudWidgetRegistry().categoryRegistry().register(category);
@@ -193,17 +195,12 @@ public class Addon extends LabyAddon<Configuration> {
     @Subscribe
     public void cbChanged(CbChangedEvent event) {
         if(event.CB() == CBs.LOBBY && INSTANCE.settings().getSkipHub().get() != CBs.NONE && INSTANCE.settings().getSkipHub().get() != CBs.LOBBY && isGG())
-            new java.util.Timer().schedule(
-                new java.util.TimerTask() {
-                    @Override
-                    public void run() {
-                        if(INSTANCE.settings().getSkipHub().get() == CBs.PORTAL)
-                            Commander.queue(Const.Cmd.PORTAL);
-                        else if(INSTANCE.settings().getSkipHub().get() != CBs.NONE)
-                            Commander.queue(Const.Cmd.SWITCH + INSTANCE.settings().getSkipHub().get());
-                    }
-                }, 800
-            );
+            BaseHelper.runLater(800, () -> {
+                if(INSTANCE.settings().getSkipHub().get() == CBs.PORTAL)
+                    Commander.queue(Const.Cmd.PORTAL);
+                else if(INSTANCE.settings().getSkipHub().get() != CBs.NONE)
+                    Commander.queue(Const.Cmd.SWITCH + INSTANCE.settings().getSkipHub().get());
+            });
     }
 
     @Subscribe
@@ -211,17 +208,12 @@ public class Addon extends LabyAddon<Configuration> {
         if(isGG() && event.chatMessage().getPlainText().equals(Const.Chat.SWITCHER_DATA_DOWNLOADED)) {
             if(queuedPlot != null) {
                 if(CBtracker.isPlotworldCB(CBtracker.getCurrentCB())) {
-                    new java.util.Timer().schedule(
-                        new java.util.TimerTask() {
-                            @Override
-                            public void run() {
-                                if(isGG() && (queuedPlot.cb() == CBs.NONE || CBtracker.getCurrentCB() == queuedPlot.cb())) {
-                                    Laby.references().chatExecutor().chat(queuedPlot.command());
-                                    queuedPlot = null;
-                                }
-                            }
-                        }, 500
-                    );
+                    BaseHelper.runLater(500, () -> {
+                        if(isGG() && (queuedPlot.cb() == CBs.NONE || CBtracker.getCurrentCB() == queuedPlot.cb())) {
+                            Laby.references().chatExecutor().chat(queuedPlot.command());
+                            queuedPlot = null;
+                        }
+                    });
                 }
             }
         }

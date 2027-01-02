@@ -36,6 +36,7 @@ public class CBwheel extends WheelWidget {
         }
     }
 
+    @AutoWidget
     public static class CBsegment extends Segment {
         private final CBs cb;
 

@@ -184,7 +184,7 @@
             },
             "itemProtection": {
                 "name": "Itemschutz",
-                "description": "Verhindert das Nutzen von wertvollen Items wie Bonze Klinge, Birth Klinge, Birth Bogen, setzen eines SoS. ACHTUNG! Diese Funktion verhindert lediglich Klicks, welche vom Spieler selbst ausgeführt werden. Softwareseitige Klicks (z.B. durch einen Autoclicker) können ein SoS trotzdem setzen oder mit einer Bonze Klinge zuschlagen."
+                "description": "Verhindert das Nutzen von wertvollen Items wie Bonze Klinge, Birth Klinge, Birth Bogen, setzen eines SoS. Wirkt auch bei Autoclickern und anderen Mods wie Schematica."
             },
             "blockMarker": {
                 "name": "Block Marker",
@@ -312,15 +312,15 @@
                 },
                 "autoDropRods": {
                     "name": "Angeln wegwerfen",
-                    "description": "Erfordert, dass dein Inventar oder deine EC geöffnet ist. Es werden nur nicht umbenannte Angeln weggeworfen."
+                    "description": "Funktioniert auch bei geschlossenem Inventar. Die Angel in der Hand und umbenannte Angeln bleiben, nicht umbenannte Ersatzangeln werden weggeworfen."
                 },
                 "autoDropBows": {
                     "name": "Bögen wegwerfen",
-                    "description": "Erfordert, dass dein Inventar oder deine EC geöffnet ist."
+                    "description": "Funktioniert auch bei geschlossenem Inventar."
                 },
                 "autoDropSaddle": {
                     "name": "Sattel wegwerfen",
-                    "description": "Erfordert, dass dein Inventar oder deine EC geöffnet ist."
+                    "description": "Funktioniert auch bei geschlossenem Inventar."
                 },
                 "autoDropFish": {
                     "name": "Fische wegwerfen",
@@ -328,11 +328,11 @@
                 },
                 "autoDropBooks": {
                     "name": "Zauberbücher wegwerfen",
-                    "description": "Erfordert, dass dein Inventar oder deine EC geöffnet ist."
+                    "description": "Funktioniert auch bei geschlossenem Inventar."
                 },
                 "autoDropLilypads": {
                     "name": "Seerosenblätter wegwerfen",
-                    "description": "Erfordert, dass dein Inventar oder deine EC geöffnet ist."
+                    "description": "Funktioniert auch bei geschlossenem Inventar."
                 },
                 "header": {
                     "rubbish": {
@@ -530,6 +530,7 @@
             "setChestForMaterial": "Quellkiste für %s festgelegt.",
             "mixedChest": "Die Kiste enthält verschiedene Items und kann daher nicht als Quellkiste verwendet werden.",
             "noSourceFound": "Keine Quellkiste gefunden.",
+            "emptySource": "Die Quellkiste für %s ist leer oder enthält keine vollen Stacks mehr. AutoCrafter V3 wurde beendet.",
             "chooseVariant": "Es gibt mehrere mögliche Rezepte für dieses Item. Bitte wähle eines aus und halte ENTER gedrückt, bis das Rezept gespeichert wurde."
         },
         "mobs": {

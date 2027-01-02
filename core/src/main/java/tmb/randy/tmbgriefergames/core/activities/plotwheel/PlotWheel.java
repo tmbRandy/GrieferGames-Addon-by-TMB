@@ -46,6 +46,7 @@ public class PlotWheel extends WheelWidget {
         }
     }
 
+    @AutoWidget
     public static class PlotSegment extends Segment {
         private final PlotWheelPlot plot;
 

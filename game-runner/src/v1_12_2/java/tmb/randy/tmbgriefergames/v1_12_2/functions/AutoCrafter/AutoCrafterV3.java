@@ -1,91 +1,74 @@
 package tmb.randy.tmbgriefergames.v1_12_2.functions.AutoCrafter;
 
-import static tmb.randy.tmbgriefergames.v1_12_2.functions.AutoCrafter.AutoCrafterV3.COMP_STATE.*;
-
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.labymod.api.client.gui.screen.key.Key;
 import net.labymod.api.event.client.chat.ChatReceiveEvent;
 import net.labymod.api.event.client.input.KeyEvent;
 import net.labymod.api.event.client.input.KeyEvent.State;
 import net.labymod.api.event.client.lifecycle.GameTickEvent;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.inventory.GuiInventory;
-import net.minecraft.init.Blocks;
-import net.minecraft.init.Items;
-import net.minecraft.inventory.ClickType;
-import net.minecraft.inventory.Container;
-import net.minecraft.inventory.ContainerChest;
-import net.minecraft.inventory.ContainerPlayer;
-import net.minecraft.inventory.IInventory;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.RayTraceResult.Type;
 import org.lwjgl.input.Keyboard;
 import tmb.randy.tmbgriefergames.core.Addon;
 import tmb.randy.tmbgriefergames.core.Const;
+import tmb.randy.tmbgriefergames.core.click.Click;
+import tmb.randy.tmbgriefergames.core.config.AutoCrafterSubConfig;
 import tmb.randy.tmbgriefergames.core.enums.AutoCrafterNewFinalAction;
+import tmb.randy.tmbgriefergames.core.enums.CompressionLevel;
 import tmb.randy.tmbgriefergames.core.enums.Functions;
-import tmb.randy.tmbgriefergames.core.enums.QueueType;
 import tmb.randy.tmbgriefergames.core.functions.ActiveFunction;
-import tmb.randy.tmbgriefergames.core.helper.Commander;
+import tmb.randy.tmbgriefergames.core.helper.CompressionPlanner;
+import tmb.randy.tmbgriefergames.core.menu.RezepteMenu;
+import tmb.randy.tmbgriefergames.core.menu.RezepteMenu.Compression;
+import tmb.randy.tmbgriefergames.core.menu.RezepteMenu.CompressionRecipes;
+import tmb.randy.tmbgriefergames.core.menu.RezepteMenu.MinecraftRecipes;
+import tmb.randy.tmbgriefergames.core.menu.RezepteMenu.VanillaRecipe;
 import tmb.randy.tmbgriefergames.v1_12_2.Helper;
-import tmb.randy.tmbgriefergames.v1_12_2.click.Click;
-import tmb.randy.tmbgriefergames.v1_12_2.click.ClickManager;
 
+/** Takes the materials out of source chests, crafts them via the /rezepte menu and drops or compresses the result. */
 public class AutoCrafterV3 extends ActiveFunction {
-    enum COMP_STATE {
-        IDLE, OPEN_COMP, COMP1, COMP2, COMP3, COMP4, COMP5, COMP6, FINISHED
+    private enum CompState {
+        IDLE, OPEN_COMP, COMPRESSING, FINISHED
     }
 
-    private static final Map<String, Set<String>> META_FREE_MATERIALS = new HashMap<>() {{
-        put("minecraft:piston", Set.of("minecraft:planks"));
-        put("minecraft:boat", Set.of("minecraft:planks"));
-        put("minecraft:bed", Set.of("minecraft:wool", "minecraft:planks"));
-        put("minecraft:bookshelf", Set.of("minecraft:planks"));
-        put("minecraft:tripwire_hook", Set.of("minecraft:planks"));
-        put("minecraft:wooden_axe", Set.of("minecraft:planks"));
-        put("minecraft:wooden_pickaxe", Set.of("minecraft:planks"));
-        put("minecraft:wooden_sword", Set.of("minecraft:planks"));
-        put("minecraft:wooden_shovel", Set.of("minecraft:planks"));
-        put("minecraft:wooden_hoe", Set.of("minecraft:planks"));
-        put("minecraft:wooden_pressure_plate", Set.of("minecraft:planks"));
-        put("minecraft:trapdoor", Set.of("minecraft:planks"));
-        put("minecraft:wooden_button", Set.of("minecraft:planks"));
-        put("minecraft:noteblock", Set.of("minecraft:planks"));
-        put("minecraft:jukebox", Set.of("minecraft:planks"));
-        put("minecraft:sign", Set.of("minecraft:planks"));
-        put("minecraft:bowl", Set.of("minecraft:planks"));
-        put("minecraft:stick", Set.of("minecraft:planks"));
-        put("minecraft:daylight_detector", Set.of("minecraft:wooden_slab"));
-        put("minecraft:chest", Set.of("minecraft:planks"));
-        put("minecraft:crafting_table", Set.of("minecraft:planks"));
-    }};
-
-    private static final int[] RECIPE_SLOTS = {10, 11, 12, 19, 20, 21, 28, 29, 30};
-    private static final Set<String> RECIPE_MENU_NAMES = Set.of(
-        Const.Menu.CUSTOM_KATEGORIEN, Const.Menu.MINECRAFT_REZEPTE, Const.Menu.VANILLA_BAUANLEITUNG);
+    /** Time in ms after which a click counts as ignored by the server. */
+    private static final long WINDOW_ANSWER_TIMEOUT = 2000;
+    /** Time in ms until the server has confirmed or rejected the clicks of {@link #takeAllAtOnce}. */
+    private static final long SERVER_ANSWER_TIME = 500;
+    /** Number of visits in a row without items to take, after which a source chest counts as empty. */
+    private static final int MAX_EMPTY_CHEST_VISITS = 3;
+    /** Time in ms that the server has to send the items of an opened chest. */
+    private static final long CHEST_CONTENT_TIMEOUT = 500;
 
     private ItemStack craftItem;
     private final Map<String, Integer> recipe = new HashMap<>();
     private final Map<String, BlockPos> sourceChests = new HashMap<>();
-    private int maxRecipeCount = 0;
-    private COMP_STATE compState = IDLE;
-    private boolean displayedSelectMessage;
-    private int variantPage = -1;
-    private int tickCounter = 0;
-
-    private BlockPos lastEmptyChest = null;
-    private int emptyChestCounter = 0;
-    private static final int MAX_EMPTY_CHEST_ATTEMPTS = 3;
-    private boolean rezepteQueued = false;
+    private final Map<String, String> sourceNames = new HashMap<>();
     private final Map<String, Integer> maxStackSizes = new HashMap<>();
+    private int maxRecipeCount = 0;
+    private int variantPage = -1;
+    private boolean displayedSelectMessage;
+
+    private CompState compState = CompState.IDLE;
+    /** Remaining compression steps, null as long as they were not determined. */
+    private Deque<Integer> compSteps = null;
+    private boolean retriedCompression = false;
+
+    private int lastWindowId = 0;
+    private long windowOpenedAt = 0;
+    /** Window of the last click that the server answers with a new window, -1 if no answer is expected. */
+    private int clickedWindowId = -1;
+    private long clickedWindowAt = 0;
+    private long tookAllAt = 0;
+    private boolean tookFromWindow = false;
+    private String emptyChestItem = null;
+    private int emptyChestVisits = 0;
+    private boolean menuRequested = false;
+    private int tickCounter = 0;
 
     public AutoCrafterV3() {
         super(Functions.CRAFTV3.name());
@@ -99,429 +82,48 @@ public class AutoCrafterV3 extends ActiveFunction {
 
     @Override
     public void chatReceiveEvent(ChatReceiveEvent event) {
-        if (!isEnabled()) return;
+        if (!isEnabled())
+            return;
 
         String message = event.chatMessage().getPlainText();
-        if (Const.Chat.CHEST_IN_USE.equals(message)) {
+        if (Const.Chat.CHEST_IN_USE.equals(message))
             event.setCancelled(true);
-        } else if (Const.Chat.NO_VANILLA_RECIPE.equals(message)) {
+        else if (Const.Chat.NO_VANILLA_RECIPE.equals(message))
             stop();
-        }
     }
 
     @Override
     public void tickEvent(GameTickEvent event) {
-        if (!isEnabled()) return;
+        if (!isEnabled())
+            return;
 
-        if (!handleDelay()) return;
-
-        StuckProtection.tick(Helper.getPlayer().openContainer);
-
-        if (craftItem == null) {
-            handleRecipeSelection();
-        } else if (allSourceChestsScanned()) {
-            craft();
-        } else {
-            handleChestScanning();
+        // The click queues are cleared when a window opens, so clicks would get lost in its first tick
+        int windowId = Helper.getWindowId();
+        if (windowId != lastWindowId) {
+            lastWindowId = windowId;
+            windowOpenedAt = System.currentTimeMillis();
+            tookFromWindow = false;
+            return;
         }
+
+        if (isDelayed())
+            return;
+
+        StuckProtection.tick(Helper.getContainer());
+
+        if (craftItem == null)
+            selectRecipe();
+        else if (sourceChests.keySet().containsAll(recipe.keySet()))
+            craft();
+        else
+            scanSourceChest();
     }
 
     @Override
     public boolean stop() {
-        if (super.stop()) {
+        if (super.stop())
             resetState();
-        }
         return true;
-    }
-
-    private boolean handleDelay() {
-        int delay = Addon.settings().getAutoCrafterConfig().getDelay().get();
-        if (delay > 0) {
-            if (tickCounter < delay) {
-                tickCounter++;
-                return false;
-            }
-            tickCounter = 0;
-        }
-        return true;
-    }
-
-    private void handleRecipeSelection() {
-        ItemStack firstItem = Helper.getPlayer().inventory.mainInventory.getFirst();
-        if (firstItem.isEmpty()) {
-            Addon.displayNotification(Addon.translate("autoCrafter.noItemFound"));
-            stop();
-            return;
-        }
-
-        Container container = Helper.getPlayer().openContainer;
-        if (!(container instanceof ContainerChest chest)) {
-            if (!rezepteQueued) {
-                Commander.queue(Const.Cmd.REZEPTE);
-                rezepteQueued = true;
-            }
-            return;
-        }
-        rezepteQueued = false;
-
-        if (!ClickManager.getSharedInstance().isClickQueueEmpty(QueueType.MEDIUM)) return;
-
-        IInventory chestInventory = chest.getLowerChestInventory();
-        String chestName = chestInventory.getName();
-
-        switch (chestName) {
-            case Const.Menu.CUSTOM_KATEGORIEN -> click(chest.windowId, 12);
-            case Const.Menu.MINECRAFT_REZEPTE -> handleMinecraftRecipes(chest, firstItem);
-            case Const.Menu.VANILLA_BAUANLEITUNG -> handleVanillaBauanleitung(chest, chestInventory);
-        }
-    }
-
-    private void handleMinecraftRecipes(ContainerChest chest, ItemStack firstItem) {
-        if (firstItem.getItem().equals(Items.GOLD_INGOT)) {
-            int slot = getSlotForGoldIngot(Addon.settings().getAutoCrafterConfig().getGoldBlockToIngot().get());
-            click(chest.windowId, slot > 0 ? slot : 53);
-        } else {
-            click(chest.windowId, 81);
-        }
-    }
-
-    private void handleVanillaBauanleitung(ContainerChest chest, IInventory chestInventory) {
-        if (!areItemStacksEqual(chestInventory.getStackInSlot(25), Helper.getPlayer().inventory.mainInventory.getFirst()))
-            return;
-
-        ItemStack pageIndicator = chestInventory.getStackInSlot(49);
-        if (!pageIndicator.isEmpty() && pageIndicator.getItem() == Items.SKULL) {
-            if (!displayedSelectMessage) {
-                Addon.displayNotification(Addon.translate("autoCrafter.chooseVariant"));
-                displayedSelectMessage = true;
-            }
-
-            if (!Keyboard.isKeyDown(Key.ENTER.getId())) return;
-
-            String variantPageNumberString = pageIndicator.getDisplayName().replace(Const.Menu.VARIANT_PREFIX, "");
-            variantPage = Integer.parseInt(variantPageNumberString);
-        }
-
-        craftItem = chestInventory.getStackInSlot(25);
-        extractRecipe(chestInventory);
-        closeChest();
-        Addon.displayNotification(Addon.translate("autoCrafter.recipeSavedV3"));
-    }
-
-    private void extractRecipe(IInventory chestInventory) {
-        for (int recipeSlot : RECIPE_SLOTS) {
-            ItemStack stack = chestInventory.getStackInSlot(recipeSlot);
-            if (!isStainedGlassPane(stack) && !stack.isEmpty()) {
-                recipe.merge(getItemKey(stack), 1, Integer::sum);
-            }
-        }
-    }
-
-    private void handleChestScanning() {
-        Container container = Helper.getPlayer().openContainer;
-        if (!(container instanceof ContainerChest chest)) return;
-
-        IInventory chestInventory = chest.getLowerChestInventory();
-        if (RECIPE_MENU_NAMES.contains(chestInventory.getName())) {
-            closeChest();
-            return;
-        }
-
-        ItemStack chestItemStack = allItemsAreEqual(chestInventory);
-
-        if (chestItemStack == null) {
-            Addon.displayNotification(Addon.translate("autoCrafter.mixedChest"));
-            closeChest();
-            return;
-        }
-
-        String itemKey = getItemKey(chestItemStack);
-        RayTraceResult trace = Helper.getPlayer().rayTrace(5, 1.0F);
-
-        if (trace != null && trace.typeOfHit == Type.BLOCK) {
-            sourceChests.put(itemKey, trace.getBlockPos());
-            maxStackSizes.put(itemKey, chestItemStack.getMaxStackSize());
-            closeChest();
-
-            if (allSourceChestsScanned()) {
-                Addon.displayNotification(Addon.translate("autoCrafter.startedCrafting"));
-                maxRecipeCount = maxRecipeCraftCount();
-            } else {
-                Addon.displayNotification(Addon.translate("autoCrafter.setChestForMaterial", chestItemStack.getDisplayName()));
-            }
-        }
-    }
-
-    private void craft() {
-        int numberOfFinishedStacks = getNumberOfRecipeStacksInInventory();
-        AutoCrafterNewFinalAction finalAction = Addon.settings().getAutoCrafterConfig().getFinalActionV3().get();
-
-        if (numberOfFinishedStacks <= 1 || (finalAction == AutoCrafterNewFinalAction.COMP && compState == FINISHED)) {
-            handleCrafting();
-        } else {
-            handleFinalAction(finalAction);
-        }
-    }
-
-    private void handleCrafting() {
-        if (Minecraft.getMinecraft().currentScreen instanceof GuiInventory) {
-            closeChest();
-        }
-
-        String nextItem = getNextItemToTake();
-
-        if (!isContainerOpen()) {
-            handleContainerClosed(nextItem);
-        } else if (Helper.getPlayer().openContainer instanceof ContainerChest chest) {
-            handleContainerOpen(chest, nextItem);
-        }
-    }
-
-    private void handleContainerClosed(String nextItem) {
-        if (nextItem == null) {
-            if (!rezepteQueued) {
-                Commander.queue(Const.Cmd.REZEPTE);
-                rezepteQueued = true;
-            }
-            return;
-        }
-
-        BlockPos lookingAtBlock = Helper.getBlockPosLookingAt();
-        BlockPos neededBlock = sourceChests.get(nextItem);
-
-        if (neededBlock == null) {
-            Addon.displayNotification(Addon.translate("autoCrafter.noSourceFound"));
-            return;
-        }
-
-        if (lookingAtBlock != null) {
-            if (lookingAtBlock.equals(neededBlock)) {
-                if (!Helper.getPlayer().isSneaking()) {
-                    RayTraceResult trace = Helper.getPlayer().rayTrace(5, 1.0F);
-                    if (trace != null) {
-                        Minecraft.getMinecraft().playerController.processRightClickBlock(
-                            Helper.getPlayer(), Helper.getWorld(), lookingAtBlock, trace.sideHit, trace.hitVec, EnumHand.MAIN_HAND
-                        );
-                    }
-                }
-            } else {
-                Helper.lookAtBlockPos(neededBlock);
-            }
-        }
-    }
-
-    private void handleContainerOpen(ContainerChest chest, String nextItem) {
-        IInventory chestInventory = chest.getLowerChestInventory();
-        String chestName = chestInventory.getName();
-
-        switch (chestName) {
-            case Const.Menu.CUSTOM_KATEGORIEN -> {
-                rezepteQueued = false;
-                if (nextItem == null && ClickManager.getSharedInstance().isClickQueueEmpty(QueueType.MEDIUM)) {
-                    click(chest.windowId, 12);
-                } else if (nextItem != null) {
-                    closeChest();
-                }
-            }
-            case Const.Menu.MINECRAFT_REZEPTE -> handleMinecraftRecipesCrafting(chest, nextItem);
-            case Const.Menu.VANILLA_BAUANLEITUNG -> handleVanillaBauanleitungCrafting(chest, nextItem);
-            default -> handleMaterialChest(chest, chestInventory);
-        }
-    }
-
-    private void handleMinecraftRecipesCrafting(ContainerChest chest, String nextItem) {
-        if (nextItem != null) {
-            closeChest();
-            return;
-        }
-
-        if (!ClickManager.getSharedInstance().isClickQueueEmpty(QueueType.MEDIUM)) return;
-
-        if (craftItem.getItem().equals(Items.GOLD_INGOT)) {
-            int slot = getSlotForGoldIngot(Addon.settings().getAutoCrafterConfig().getGoldBlockToIngot().get());
-            click(chest.windowId, slot > 0 ? slot : 53);
-        } else {
-            int slot = getFirstSlotForCraftItem();
-            if (slot > -1) {
-                int translatedSlot = translateInventorySlotToContainerChestSlot(slot);
-                click(chest.windowId, translatedSlot + chest.getLowerChestInventory().getSizeInventory());
-            }
-        }
-    }
-
-    private void handleVanillaBauanleitungCrafting(ContainerChest chest, String nextItem) {
-        if (!ClickManager.getSharedInstance().isClickQueueEmpty(QueueType.MEDIUM)) return;
-
-        if (nextItem != null) {
-            closeChest();
-            return;
-        }
-
-        IInventory chestInventory = chest.getLowerChestInventory();
-        if (variantPage != -1) {
-            ItemStack pageIndicatorSkull = chestInventory.getStackInSlot(49);
-            if (!pageIndicatorSkull.isEmpty()) {
-                String pageIndicatorName = pageIndicatorSkull.getDisplayName().replace(Const.Menu.VARIANT_PREFIX, "");
-                int currentPage = Integer.parseInt(pageIndicatorName);
-
-                if (currentPage == variantPage) {
-                    click(chest.windowId, 52);
-                    compState = IDLE;
-                } else if (currentPage < variantPage) {
-                    click(chest.windowId, 50);
-                } else {
-                    click(chest.windowId, 48);
-                }
-            }
-        } else {
-            click(chest.windowId, 52);
-            compState = IDLE;
-        }
-    }
-
-    private void handleMaterialChest(ContainerChest chest, IInventory chestInventory) {
-        if (!ClickManager.getSharedInstance().isClickQueueEmpty(QueueType.MEDIUM)) return;
-
-        if (checkEmptyChest(chestInventory)) {
-            closeChest();
-            return;
-        }
-
-        ItemStack itemStack = allItemsAreEqual(chestInventory);
-        if (itemStack == null) {
-            closeChest();
-            return;
-        }
-
-        String itemKeyForChest = getItemKey(itemStack);
-        int stacksInInventory = getCountOfItemKeyStacksInInventory(itemKeyForChest);
-        int maxStackSize = maxStackSizes.getOrDefault(itemKeyForChest, itemStack.getMaxStackSize());
-        int targetStacks = (int) Math.ceil((double) maxRecipeCount * recipe.get(itemKeyForChest) / maxStackSize);
-        int neededStacks = targetStacks - stacksInInventory;
-
-        int stacksTaken = 0;
-        int size = chestInventory.getSizeInventory();
-
-        for (int i = 0; i < size && stacksTaken < neededStacks; i++) {
-            ItemStack currentStack = chestInventory.getStackInSlot(i);
-            if (getItemKey(currentStack) != null &&
-                getItemKey(currentStack).equals(itemKeyForChest) &&
-                currentStack.getCount() == currentStack.getMaxStackSize()) {
-                click(chest.windowId, i);
-                stacksTaken++;
-            }
-        }
-
-        if (ClickManager.getSharedInstance().isClickQueueEmpty(QueueType.MEDIUM)) {
-            closeChest();
-        }
-    }
-
-    private void handleFinalAction(AutoCrafterNewFinalAction finalAction) {
-        switch (finalAction) {
-            case DROP -> handleDropAction();
-            case COMP -> handleCompAction();
-        }
-    }
-
-    private void handleDropAction() {
-        Container container = Helper.getPlayer().openContainer;
-
-        if (container instanceof ContainerChest) {
-            closeChest();
-        } else if (container instanceof ContainerPlayer inv &&
-            Minecraft.getMinecraft().currentScreen instanceof GuiInventory) {
-            dropCraftedItems(inv);
-        } else {
-            Minecraft.getMinecraft().displayGuiScreen(new GuiInventory(Helper.getPlayer()));
-        }
-    }
-
-    private void dropCraftedItems(ContainerPlayer inv) {
-        if (!ClickManager.getSharedInstance().isClickQueueEmpty(QueueType.MEDIUM)) return;
-
-        boolean skippedFirst = false;
-        String craftItemKey = getItemKey(craftItem);
-
-        for (int i = 9; i < inv.inventorySlots.size(); i++) {
-            Slot slot = inv.getSlot(i);
-            if (slot.getHasStack()) {
-                String key = getItemKey(slot.getStack());
-                if (craftItemKey.equals(key)) {
-                    if (skippedFirst) {
-                        ClickManager.getSharedInstance().dropClick(i);
-                    } else {
-                        skippedFirst = true;
-                    }
-                }
-            }
-        }
-    }
-
-    private void handleCompAction() {
-        if (compState == IDLE) {
-            closeChest();
-            compState = OPEN_COMP;
-        }
-        comp();
-    }
-
-    private void comp() {
-        Container container = Helper.getPlayer().openContainer;
-
-        switch (compState) {
-            case OPEN_COMP -> handleCompOpen(container);
-            case COMP1, COMP2, COMP3, COMP4, COMP5, COMP6, FINISHED -> handleCompSteps(container);
-        }
-    }
-
-    private void handleCompOpen(Container container) {
-        if (!(container instanceof ContainerChest chest)) {
-            if (!rezepteQueued) {
-                Commander.queue(Const.Cmd.REZEPTE);
-                rezepteQueued = true;
-            }
-            return;
-        }
-
-        IInventory inv = chest.getLowerChestInventory();
-        String name = inv.getName();
-
-        switch (name) {
-            case Const.Menu.CUSTOM_KATEGORIEN -> {
-                rezepteQueued = false;
-                click(11);
-            }
-            case Const.Menu.ITEM_KOMPRIMIERUNG_BAUANLEITUNG -> click(getBestCompSlot());
-            case Const.Menu.ITEM_KOMPRIMIERUNG -> compState = COMP1;
-            case Const.Menu.VANILLA_BAUANLEITUNG -> closeChest();
-        }
-    }
-
-    private void handleCompSteps(Container container) {
-        if (!ClickManager.getSharedInstance().isClickQueueEmpty(QueueType.MEDIUM)) return;
-
-        ItemStack stepIndicator = container.getSlot(49).getStack();
-        if (!(container instanceof ContainerChest) || stepIndicator.isEmpty()) return;
-
-        String name = stepIndicator.getDisplayName();
-        if (!name.startsWith(Const.Comp.LEVEL_PREFIX)) return;
-
-        int step = Integer.parseInt(name.replace(Const.Comp.LEVEL_PREFIX, ""));
-        int expectedStep = compState.ordinal() - COMP_STATE.COMP1.ordinal() + 1;
-
-        if (compState == COMP_STATE.FINISHED) {
-            closeChest();
-        } else if (compState == COMP1 && step > 1) {
-            decreaseStep();
-        } else if (step == expectedStep) {
-            compClick();
-            compState = COMP_STATE.values()[compState.ordinal() + 1];
-        } else if (step < expectedStep) {
-            increaseStep();
-        } else {
-            decreaseStep();
-        }
     }
 
     private void resetState() {
@@ -530,243 +132,544 @@ public class AutoCrafterV3 extends ActiveFunction {
         craftItem = null;
         recipe.clear();
         sourceChests.clear();
-        maxRecipeCount = 0;
-        compState = IDLE;
-        lastEmptyChest = null;
-        emptyChestCounter = 0;
-        rezepteQueued = false;
+        sourceNames.clear();
         maxStackSizes.clear();
+        maxRecipeCount = 0;
+        compState = CompState.IDLE;
+        compSteps = null;
+        clickedWindowId = -1;
+        tookAllAt = 0;
+        emptyChestItem = null;
+        emptyChestVisits = 0;
+        menuRequested = false;
         StuckProtection.reset();
     }
 
-    private int getSlotForGoldIngot(Boolean blockToIngot) {
-        for (int i = 10; i < 44; i++) {
-            ItemStack stack = Helper.getPlayer().openContainer.getSlot(i).getStack();
-            if (!stack.isEmpty() && stack.getItem().equals(Items.GOLD_INGOT)) {
-                if((blockToIngot && stack.getCount() == 9) || (!blockToIngot && stack.getCount() == 1))
-                    return i;
+    private boolean isDelayed() {
+        if (tickCounter < config().getDelay().get()) {
+            tickCounter++;
+            return true;
+        }
+        tickCounter = 0;
+        return false;
+    }
+
+    // ---------------------------------------------------------------- Setup
+
+    private void selectRecipe() {
+        ItemStack firstItem = Helper.getInventoryStack(0);
+        if (Helper.isEmpty(firstItem)) {
+            Addon.displayNotification(Addon.translate("autoCrafter.noItemFound"));
+            stop();
+            return;
+        }
+
+        String title = Helper.getChestTitle();
+        if (title == null) {
+            requestMenu();
+            return;
+        }
+        menuRequested = false;
+
+        if (!Helper.isClickQueueEmpty())
+            return;
+
+        switch (title) {
+            case RezepteMenu.TITLE -> Helper.shiftClick(RezepteMenu.MINECRAFT_RECIPES);
+            case MinecraftRecipes.TITLE -> Helper.shiftClick(isGoldIngot(firstItem) ? getGoldIngotSlot() : RezepteMenu.FIRST_HOTBAR_SLOT);
+            case VanillaRecipe.TITLE -> saveRecipe(firstItem);
+        }
+    }
+
+    private void saveRecipe(ItemStack firstItem) {
+        ItemStack result = Helper.getContainerStack(VanillaRecipe.RESULT);
+        if (!getItemKey(firstItem).equals(getItemKey(result)))
+            return;
+
+        ItemStack pageIndicator = Helper.getContainerStack(RezepteMenu.PAGE_INDICATOR);
+        if (Helper.isItem(pageIndicator, Const.Id.SKULL)) {
+            if (!displayedSelectMessage) {
+                Addon.displayNotification(Addon.translate("autoCrafter.chooseVariant"));
+                displayedSelectMessage = true;
+            }
+
+            if (!Keyboard.isKeyDown(Key.ENTER.getId()))
+                return;
+
+            variantPage = VanillaRecipe.parseVariant(pageIndicator.getDisplayName());
+            if (variantPage < 0)
+                return;
+        }
+
+        craftItem = result;
+        for (int slot : VanillaRecipe.INGREDIENTS) {
+            ItemStack stack = Helper.getContainerStack(slot);
+            if (stack != null && !Helper.isItem(stack, Const.Id.STAINED_GLASS_PANE))
+                recipe.merge(getItemKey(stack), 1, Integer::sum);
+        }
+        Helper.closeScreen();
+        Addon.displayNotification(Addon.translate("autoCrafter.recipeSavedV3"));
+    }
+
+    private void scanSourceChest() {
+        String title = Helper.getChestTitle();
+        if (title == null)
+            return;
+
+        if (RezepteMenu.isRecipeTitle(title)) {
+            Helper.closeScreen();
+            return;
+        }
+
+        ItemStack material = getOnlyItemInChest();
+        if (material == null) {
+            Addon.displayNotification(Addon.translate("autoCrafter.mixedChest"));
+            Helper.closeScreen();
+            return;
+        }
+
+        BlockPos chestPos = Helper.getBlockPosLookingAt();
+        if (chestPos == null)
+            return;
+
+        String itemKey = getItemKey(material);
+        sourceChests.put(itemKey, chestPos);
+        maxStackSizes.put(itemKey, material.getMaxStackSize());
+        sourceNames.put(itemKey, material.getDisplayName());
+        Helper.closeScreen();
+
+        if (sourceChests.keySet().containsAll(recipe.keySet())) {
+            Addon.displayNotification(Addon.translate("autoCrafter.startedCrafting"));
+            int reservedSlots = config().getFinalActionV3().get() == AutoCrafterNewFinalAction.COMP ? 10 : 2;
+            maxRecipeCount = Helper.getMaxCrafts(recipe, maxStackSizes, Helper.INVENTORY_SIZE - reservedSlots);
+        } else {
+            Addon.displayNotification(Addon.translate("autoCrafter.setChestForMaterial", material.getDisplayName()));
+        }
+    }
+
+    // ---------------------------------------------------------------- Crafting
+
+    private void craft() {
+        if (isWaitingForNewWindow())
+            return;
+
+        AutoCrafterNewFinalAction finalAction = config().getFinalActionV3().get();
+        boolean compressed = finalAction == AutoCrafterNewFinalAction.COMP && compState == CompState.FINISHED;
+
+        if (compressed || countStacks(getItemKey(craftItem)) <= 1) {
+            takeMaterialsOrCraft();
+        } else {
+            switch (finalAction) {
+                case DROP -> dropCraftedItems();
+                case COMP -> compress();
             }
         }
-        return -1;
     }
 
-    private int maxRecipeCraftCount() {
-        AutoCrafterNewFinalAction finalAction = Addon.settings().getAutoCrafterConfig().getFinalActionV3().get();
-        int targetSlots = Helper.getPlayer().inventory.mainInventory.size() - (finalAction == AutoCrafterNewFinalAction.COMP ? 10 : 2);
-        int lo = 1, hi = targetSlots * 64, result = 1;
-        while (lo <= hi) {
-            int mid = (lo + hi) / 2;
-            if (slotsNeededForCrafts(mid) <= targetSlots) {
-                result = mid;
-                lo = mid + 1;
-            } else {
-                hi = mid - 1;
+    private void takeMaterialsOrCraft() {
+        if (Helper.isInventoryScreen())
+            Helper.closeScreen();
+
+        String nextItem = getNextItemToTake();
+
+        if (!Helper.isContainerOpen()) {
+            if (nextItem == null)
+                requestMenu();
+            else
+                openSourceChest(nextItem);
+            return;
+        }
+
+        switch (Helper.getChestTitle()) {
+            case null -> {}
+            case RezepteMenu.TITLE -> {
+                menuRequested = false;
+                if (nextItem != null)
+                    Helper.closeScreen();
+                else if (Helper.isClickQueueEmpty())
+                    Helper.shiftClick(RezepteMenu.MINECRAFT_RECIPES);
+            }
+            case MinecraftRecipes.TITLE -> {
+                if (nextItem != null)
+                    Helper.closeScreen();
+                else if (Helper.isClickQueueEmpty())
+                    openRecipe();
+            }
+            case VanillaRecipe.TITLE -> {
+                if (!Helper.isClickQueueEmpty())
+                    return;
+
+                if (nextItem != null)
+                    Helper.closeScreen();
+                else
+                    craftRecipe();
+            }
+            default -> takeMaterials(nextItem);
+        }
+    }
+
+    private void openSourceChest(String itemKey) {
+        BlockPos chestPos = sourceChests.get(itemKey);
+        if (chestPos == null) {
+            Addon.displayNotification(Addon.translate("autoCrafter.noSourceFound"));
+            return;
+        }
+
+        BlockPos lookingAt = Helper.getBlockPosLookingAt();
+        if (lookingAt == null)
+            return;
+
+        if (!lookingAt.equals(chestPos))
+            Helper.lookAtBlockPos(chestPos);
+        else if (!Helper.getPlayer().isSneaking())
+            Helper.rightClickBlockLookingAt();
+    }
+
+    private void openRecipe() {
+        if (isGoldIngot(craftItem)) {
+            Helper.shiftClick(getGoldIngotSlot());
+            return;
+        }
+
+        String craftItemKey = getItemKey(craftItem);
+        int slot = Helper.findInventorySlot(stack -> craftItemKey.equals(getItemKey(stack)));
+        if (slot >= 0)
+            Helper.shiftClick(Helper.toContainerSlot(slot, Helper.getChestSize()));
+    }
+
+    private void craftRecipe() {
+        int slot = RezepteMenu.CONFIRM;
+
+        if (variantPage != -1) {
+            ItemStack pageIndicator = Helper.getContainerStack(RezepteMenu.PAGE_INDICATOR);
+            int currentPage = pageIndicator == null ? -1 : VanillaRecipe.parseVariant(pageIndicator.getDisplayName());
+            if (currentPage < 0)
+                return;
+            slot = RezepteMenu.navigate(currentPage, variantPage);
+        }
+
+        if (slot == RezepteMenu.CONFIRM) {
+            clickAndWaitForNewWindow(slot);
+            compState = CompState.IDLE;
+        } else {
+            Helper.shiftClick(slot);
+        }
+    }
+
+    // ---------------------------------------------------------------- Source chests
+
+    private void takeMaterials(String nextItem) {
+        if (!Helper.isClickQueueEmpty() || System.currentTimeMillis() - tookAllAt < SERVER_ANSWER_TIME)
+            return;
+
+        // Closing the chest would drop a stack that is still held with the mouse
+        if (Helper.CAN_TAKE_ALL_AT_ONCE && !Helper.isEmpty(Helper.getCursorStack())) {
+            placeHeldStack();
+            tookAllAt = System.currentTimeMillis();
+            return;
+        }
+
+        // Null if the chest is empty or contains different items
+        ItemStack material = getOnlyItemInChest();
+        String itemKey = getItemKey(material);
+        if (!recipe.containsKey(itemKey)) {
+            leaveEmptyChest(nextItem);
+            return;
+        }
+
+        int maxStackSize = maxStackSizes.getOrDefault(itemKey, material.getMaxStackSize());
+        int neededStacks = Helper.getNeededStacks(maxRecipeCount, recipe.get(itemKey), maxStackSize) - countStacks(itemKey);
+
+        List<Integer> slotsToTake = new ArrayList<>();
+        for (int i = 0; i < Helper.getChestSize() && slotsToTake.size() < neededStacks; i++) {
+            ItemStack stack = Helper.getContainerStack(i);
+            if (itemKey.equals(getItemKey(stack)) && Helper.isFullStack(stack))
+                slotsToTake.add(i);
+        }
+
+        if (slotsToTake.isEmpty()) {
+            if (neededStacks > 0)
+                leaveEmptyChest(itemKey);
+            else
+                Helper.closeScreen();
+            return;
+        }
+
+        tookFromWindow = true;
+        emptyChestVisits = 0;
+
+        if (Helper.CAN_TAKE_ALL_AT_ONCE && recipe.size() == 1)
+            takeAllAtOnce(slotsToTake);
+        else
+            slotsToTake.forEach(Helper::shiftClick);
+    }
+
+    /**
+     * Takes all stacks within one tick, like holding an item and using shift + double click.
+     * GrieferGames only accepts that many clicks at once while an item is held with the mouse.
+     */
+    private void takeAllAtOnce(List<Integer> slots) {
+        boolean holdFirstStack = slots.size() > 2;
+
+        for (int i = 0; i < slots.size(); i++) {
+            // An emptied storage chest no longer lets the held stack go, so it is placed before the last stack is taken
+            if (holdFirstStack && i == slots.size() - 1)
+                placeHeldStack();
+
+            Helper.windowClick(slots.get(i), holdFirstStack && i == 0 ? Click.Mode.PICKUP : Click.Mode.QUICK_MOVE);
+        }
+
+        tookAllAt = System.currentTimeMillis();
+    }
+
+    /** Places the stack that is held with the mouse in the inventory, or back in the chest if the inventory is full. */
+    private void placeHeldStack() {
+        int slot = Helper.findEmptySlot(Helper.getChestSize(), Helper.getContainerSize());
+        if (slot < 0)
+            slot = Helper.findEmptySlot(0, Helper.getChestSize());
+        if (slot >= 0)
+            Helper.windowClick(slot, Click.Mode.PICKUP);
+    }
+
+    /**
+     * Closes a source chest without items to take and stops after several such visits in a row.
+     * A chest that the server refuses to open never gets here, so it does not count as empty.
+     */
+    private void leaveEmptyChest(String itemKey) {
+        if (tookFromWindow || itemKey == null) {
+            Helper.closeScreen();
+            return;
+        }
+
+        // The items may still be on their way
+        if (System.currentTimeMillis() - windowOpenedAt < CHEST_CONTENT_TIMEOUT)
+            return;
+
+        Helper.closeScreen();
+
+        if (!itemKey.equals(emptyChestItem)) {
+            emptyChestItem = itemKey;
+            emptyChestVisits = 0;
+        }
+
+        if (++emptyChestVisits >= MAX_EMPTY_CHEST_VISITS) {
+            Addon.displayNotification(Addon.translate("autoCrafter.emptySource", sourceNames.getOrDefault(itemKey, itemKey)));
+            stop();
+        }
+    }
+
+    // ---------------------------------------------------------------- Final actions
+
+    private void dropCraftedItems() {
+        if (Helper.getChestTitle() != null) {
+            Helper.closeScreen();
+        } else if (Helper.isContainerOpen() || !Helper.isInventoryScreen()) {
+            Helper.openInventory();
+        } else if (Helper.isClickQueueEmpty()) {
+            String craftItemKey = getItemKey(craftItem);
+            Helper.dropItems(Helper.HOTBAR_SIZE, stack -> craftItemKey.equals(getItemKey(stack)), true);
+        }
+    }
+
+    private void compress() {
+        if (compState == CompState.IDLE) {
+            Helper.closeScreen();
+            compState = CompState.OPEN_COMP;
+        }
+
+        String title = Helper.getChestTitle();
+        switch (compState) {
+            case OPEN_COMP -> openCompression(title);
+            case COMPRESSING -> executeCompSteps(title);
+        }
+    }
+
+    private void openCompression(String title) {
+        if (title == null) {
+            requestMenu();
+            return;
+        }
+
+        if (!Helper.isClickQueueEmpty())
+            return;
+
+        switch (title) {
+            case RezepteMenu.TITLE -> {
+                menuRequested = false;
+                // The server sends the menu together with the current inventory
+                if (Helper.getContainerStack(RezepteMenu.COMPRESSION) == null)
+                    return;
+
+                if (getNeededCompSteps().isEmpty())
+                    finishCompression();
+                else
+                    clickAndWaitForNewWindow(RezepteMenu.COMPRESSION);
+            }
+            case CompressionRecipes.TITLE -> clickAndWaitForNewWindow(getBestCompSlot());
+            case Compression.TITLE -> {
+                compSteps = null;
+                retriedCompression = false;
+                compState = CompState.COMPRESSING;
+            }
+            case VanillaRecipe.TITLE -> Helper.closeScreen();
+        }
+    }
+
+    private void executeCompSteps(String title) {
+        if (title == null) {
+            compState = CompState.OPEN_COMP;
+            return;
+        }
+
+        if (!Helper.isClickQueueEmpty())
+            return;
+
+        ItemStack indicator = Helper.getContainerStack(RezepteMenu.PAGE_INDICATOR);
+        int level = indicator == null ? -1 : Compression.parseLevel(indicator.getDisplayName());
+        if (level < 0)
+            return;
+
+        if (compSteps == null)
+            compSteps = getNeededCompSteps();
+
+        if (compSteps.isEmpty()) {
+            finishCompression();
+            return;
+        }
+
+        int slot = RezepteMenu.navigate(level, compSteps.peek());
+        clickAndWaitForNewWindow(slot);
+        if (slot == RezepteMenu.CONFIRM)
+            compSteps.poll();
+    }
+
+    private void finishCompression() {
+        Helper.closeScreen();
+        compState = CompState.FINISHED;
+    }
+
+    private Deque<Integer> getNeededCompSteps() {
+        int[] itemsPerLevel = new int[CompressionLevel.values().length];
+        String craftItemKey = getItemKey(craftItem);
+
+        for (int i = 0; i < Helper.INVENTORY_SIZE; i++) {
+            ItemStack stack = Helper.getInventoryStack(i);
+            CompressionLevel level = Helper.getCompressionLevel(stack);
+            if (level != null && craftItemKey.equals(getItemKey(stack)))
+                itemsPerLevel[level.getLevel()] += Helper.getCount(stack);
+        }
+
+        return CompressionPlanner.getNeededSteps(itemsPerLevel, Compression.MAX_LEVEL);
+    }
+
+    /** Slot of the crafted item with the lowest compression level in the open menu. */
+    private int getBestCompSlot() {
+        String craftItemKey = getItemKey(craftItem);
+        int bestSlot = RezepteMenu.FIRST_HOTBAR_SLOT;
+        int bestLevel = Integer.MAX_VALUE;
+
+        for (int i = RezepteMenu.FIRST_PLAYER_SLOT; i < RezepteMenu.FIRST_PLAYER_SLOT + Helper.INVENTORY_SIZE; i++) {
+            ItemStack stack = Helper.getContainerStack(i);
+            CompressionLevel level = Helper.getCompressionLevel(stack);
+            if (level != null && level.getLevel() < bestLevel && craftItemKey.equals(getItemKey(stack))) {
+                bestSlot = i;
+                bestLevel = level.getLevel();
             }
         }
-        return result;
+        return bestSlot;
     }
 
-    private int slotsNeededForCrafts(int crafts) {
-        int totalSlots = 0;
-        for (Map.Entry<String, Integer> entry : recipe.entrySet()) {
-            totalSlots += (int) Math.ceil((double) crafts * entry.getValue() / maxStackSizes.getOrDefault(entry.getKey(), 64));
+    // ---------------------------------------------------------------- Menu clicks
+
+    private void requestMenu() {
+        if (!menuRequested) {
+            RezepteMenu.open();
+            menuRequested = true;
         }
-        return totalSlots;
     }
 
-    private ItemStack allItemsAreEqual(IInventory inventory) {
-        ItemStack firstStack = null;
-        int size = inventory.getSizeInventory();
+    /**
+     * The server needs a moment for these clicks and answers with a new window.
+     * Closing the window before that cancels the click.
+     */
+    private void clickAndWaitForNewWindow(int slot) {
+        clickedWindowId = Helper.getWindowId();
+        clickedWindowAt = System.currentTimeMillis();
+        Helper.shiftClick(slot);
+    }
 
-        for (int i = 0; i < size; i++) {
-            ItemStack currentStack = inventory.getStackInSlot(i);
-            if (!currentStack.isEmpty()) {
-                if (firstStack == null) {
-                    firstStack = currentStack;
-                } else if (!areItemStacksEqual(firstStack, currentStack)) {
-                    return null;
-                }
+    private boolean isWaitingForNewWindow() {
+        if (clickedWindowId == -1)
+            return false;
+
+        long elapsed = System.currentTimeMillis() - clickedWindowAt;
+        if (elapsed < RezepteMenu.CLICK_INTERVAL)
+            return true;
+
+        if (Helper.getWindowId() == clickedWindowId) {
+            if (elapsed < WINDOW_ANSWER_TIMEOUT)
+                return true;
+
+            // The click was ignored, so the remaining steps are determined again
+            if (!retriedCompression) {
+                retriedCompression = true;
+                compSteps = null;
             }
         }
-        return firstStack;
+
+        clickedWindowId = -1;
+        return false;
     }
 
-    private boolean areItemStacksEqual(ItemStack stack1, ItemStack stack2) {
-        if (stack1.getItem() != stack2.getItem()) return false;
-        String key1 = getItemKey(stack1);
-        String key2 = getItemKey(stack2);
-        return key1 != null && key1.equals(key2);
+    // ---------------------------------------------------------------- Items
+
+    private static boolean isGoldIngot(ItemStack stack) {
+        return Helper.isItem(stack, Const.Id.GOLD_INGOT);
     }
 
+    private static int getGoldIngotSlot() {
+        return Helper.getGoldIngotRecipeSlot(config().getGoldBlockToIngot().get() ? 9 : 1);
+    }
+
+    /** The first stack of the open chest, null if the chest is empty or contains different items. */
+    private ItemStack getOnlyItemInChest() {
+        ItemStack first = null;
+        for (int i = 0; i < Helper.getChestSize(); i++) {
+            ItemStack stack = Helper.getContainerStack(i);
+            if (stack == null)
+                continue;
+
+            if (first == null)
+                first = stack;
+            else if (!getItemKey(first).equals(getItemKey(stack)))
+                return null;
+        }
+        return first;
+    }
+
+    /** Identifies an item in the recipe, null for an empty stack. */
     private String getItemKey(ItemStack stack) {
-        if (stack == null || stack.getCount() == 0) return null;
+        if (Helper.isEmpty(stack))
+            return null;
 
-        String itemName = Item.REGISTRY.getNameForObject(stack.getItem()).toString();
-
-        if (craftItem != null) {
-            String craftItemKey = Item.REGISTRY.getNameForObject(craftItem.getItem()).toString();
-            if (META_FREE_MATERIALS.containsKey(craftItemKey) &&
-                META_FREE_MATERIALS.get(craftItemKey).contains(itemName)) {
-                return itemName;
-            }
-        }
-
-        return itemName + ":" + stack.getMetadata();
+        String name = Helper.getRegistryName(stack);
+        return Helper.isMetaFreeMaterial(Helper.getRegistryName(craftItem), name) ? name : name + ":" + stack.getMetadata();
     }
 
-    public static boolean isStainedGlassPane(ItemStack stack) {
-        return stack != null && !stack.isEmpty() &&
-            stack.getItem() == Item.getItemFromBlock(Blocks.STAINED_GLASS_PANE);
-    }
-
-    private boolean allSourceChestsScanned() {
-        for (String itemKey : recipe.keySet()) {
-            if (!sourceChests.containsKey(itemKey)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private void closeChest() {
-        Minecraft.getMinecraft().displayGuiScreen(null);
-        Helper.getPlayer().closeScreen();
-    }
-
-    private int getCountOfItemKeyStacksInInventory(String itemKey) {
-        int count = 0;
-        for (ItemStack stack : Helper.getPlayer().inventory.mainInventory) {
-            if (itemKey.equals(getItemKey(stack))) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    public static boolean isContainerOpen() {
-        Container openContainer = Helper.getPlayer().openContainer;
-        return openContainer != Helper.getPlayer().inventoryContainer;
+    private int countStacks(String itemKey) {
+        return Helper.countInventory(stack -> itemKey.equals(getItemKey(stack)));
     }
 
     private String getNextItemToTake() {
-        for (Map.Entry<String, Integer> entry : recipe.entrySet()) {
-            int maxStackSize = maxStackSizes.getOrDefault(entry.getKey(), 64);
-            int targetStacks = (int) Math.ceil((double) maxRecipeCount * entry.getValue() / maxStackSize);
-            if (getCountOfItemKeyStacksInInventory(entry.getKey()) < targetStacks) {
-                return entry.getKey();
-            }
+        for (Map.Entry<String, Integer> material : recipe.entrySet()) {
+            int neededStacks = Helper.getNeededStacks(maxRecipeCount, material.getValue(), maxStackSizes.getOrDefault(material.getKey(), 64));
+            if (countStacks(material.getKey()) < neededStacks)
+                return material.getKey();
         }
         return null;
     }
 
-    private int getFirstSlotForCraftItem() {
-        List<ItemStack> inventory = Helper.getPlayer().inventory.mainInventory;
-        String craftItemKey = getItemKey(craftItem);
-        for (int i = 0; i < inventory.size(); i++) {
-            if (craftItemKey.equals(getItemKey(inventory.get(i)))) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private int translateInventorySlotToContainerChestSlot(int slot) {
-        return (slot >= 0 && slot <= 8) ? slot + 27 : slot - 9;
-    }
-
-    private int getNumberOfRecipeStacksInInventory() {
-        String recipeKey = getItemKey(craftItem);
-        int count = 0;
-        for (ItemStack stack : Helper.getPlayer().inventory.mainInventory) {
-            if (recipeKey.equals(getItemKey(stack))) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private void click(int slot) {
-        click(Helper.getPlayer().openContainer.windowId, slot);
-    }
-
-    private void click(int windowId, int slot) {
-        ClickManager.getSharedInstance().addClick(QueueType.MEDIUM, new Click(windowId, slot, 0, ClickType.QUICK_MOVE));
-    }
-
-    private void compClick() {
-        click(52);
-    }
-
-    private void increaseStep() {
-        click(50);
-    }
-
-    private void decreaseStep() {
-        click(48);
-    }
-
-    private int getBestCompSlot() {
-        Container container = Helper.getPlayer().openContainer;
-        String targetKey = getItemKey(craftItem);
-        String[] priority = {"", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN"};
-
-        int bestSlot = 81;
-        int bestLevel = 8;
-
-        for (int i = 54; i < 90; i++) {
-            Slot slot = container.inventorySlots.get(i);
-            if (!slot.getHasStack()) continue;
-
-            ItemStack stack = slot.getStack();
-            if (!getItemKey(stack).equals(targetKey)) continue;
-
-            if (stack.hasTagCompound() && stack.getTagCompound().hasKey("compressionLevel")) {
-                String level = stack.getTagCompound().getString("compressionLevel");
-                for (int j = 1; j < priority.length; j++) {
-                    if (level.equals(priority[j]) && j < bestLevel) {
-                        bestSlot = i;
-                        bestLevel = j;
-                        break;
-                    }
-                }
-            } else {
-                return i;
-            }
-        }
-
-        return bestSlot;
-    }
-
-    private boolean checkEmptyChest(IInventory chestInventory) {
-        boolean isEmpty = true;
-        for (int i = 0; i < chestInventory.getSizeInventory(); i++) {
-            if (!chestInventory.getStackInSlot(i).isEmpty()) {
-                isEmpty = false;
-                break;
-            }
-        }
-
-        if (isEmpty) {
-            RayTraceResult trace = Helper.getPlayer().rayTrace(5, 1.0F);
-            if (trace != null && trace.typeOfHit == Type.BLOCK) {
-                BlockPos currentChestPos = trace.getBlockPos();
-                if (currentChestPos.equals(lastEmptyChest)) {
-                    emptyChestCounter++;
-                } else {
-                    lastEmptyChest = currentChestPos;
-                    emptyChestCounter = 1;
-                }
-                if (emptyChestCounter >= MAX_EMPTY_CHEST_ATTEMPTS) {
-                    Addon.displayNotification(Addon.translate("autoCrafter.emptyChestDetected"));
-                    stop();
-                    return true;
-                }
-            }
-        } else {
-            lastEmptyChest = null;
-            emptyChestCounter = 0;
-        }
-
-        return isEmpty;
+    private static AutoCrafterSubConfig config() {
+        return Addon.settings().getAutoCrafterConfig();
     }
 }
